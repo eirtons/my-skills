@@ -1,0 +1,186 @@
+# 门禁阈值、词表与防误报正则参考
+
+本参考汇总经生产实战校准过的门禁阈值、AI 口癖词表、防误报正则、Reviser 英文指令范本与巡检指标。
+
+---
+
+## 一、统一门禁阈值基线（建议首轮 `observe` 模式校准后再 `enforce`）
+
+| 维度 | 参数键 | 推荐基线 | 可修 (`fixable`) | 校准依据与注意事项 |
+|---|---|---|---|---|
+| 单源 8-gram 重合率 | `shingle8_per_source` | `0.03` (3%) | 是 | 核心防线；豁免原样引语后，合规稿通常 ≤ 0.6% |
+| 全源并集 8-gram | `shingle8_union` | `0.05` (5%) | 是 | 防止从多个来源各抄一段拼成一篇 |
+| 单源 5-gram 重合率 | `shingle5_per_source` | `0.12` (12%) | 是 | 机构/标准/法规全称会推高该值，必须配合 `exempt_phrases` |
+| 最长连续相同词数 | `max_common_run` | `12` | 是 | 实测法定/技术定义常达 11 词（改写有失准风险），用 12 替代 10 |
+| 来源标题相似度 | `source_title_similarity` | `60` | 是 | 科普与参考页主题词同源常落 55–62，交 Reviser 换标题即可 |
+| 站内近期 8-gram 自重复 | `self_shingle8` | `0.08` (8%) | 是 | 对比同栏目/同标签近 30 天最多 100 篇正文 |
+| 站内近期标题相似度 | `site_title_similarity` | `80` | 是 | 写前预筛可用 70（成本低），写后门禁用 80（防误拒浪费） |
+| 叙事正文字数下限 | `news_min_words` / `explainer_min_words` | `400` / `700`（按站调整） | 否（硬拒） | 写稿 prompt 传的 `min_words` 需在此基础上 **+50** 余量 |
+| 导语长度区间 | `dek_min` / `dek_max` | `110` / `170` | 是 | 提示词给更窄区间 `120–145`，留出上下容差 |
+| 标题长度异常 | `title` 字符数 | `20–110` | 是 | 提示词要求 `50–70` |
+| 套话最大命中数 | `filler_max_hits` | `3` | 是 | ≥ 3 处触发 Reviser，重点清理集中式套话 |
+| 空泛段落占比（新闻） | `vague_paragraph_share` | `0.30` (30%) | 是 | ≥40 词段落中无数字、无专名且无归因的比例 |
+| 结构底线 | 缺 `<h2>` / 缺合规来源 / 幻觉 `[[DATA:n]]` | — | 否（硬拒） | 包含 `<h1>`、H3 在 H2 前、漏 `[[DATA:n]]`、科普缺表/示例属**可修** |
+
+**不可少的两项前置豁免**：
+1. **`exempt_phrases`**：在计算 5-gram 和最长公共串前，将领域专有长短语（机构全称、指数、法规、测试机构如 `environmental protection agency`、`national highway traffic safety administration`、`bureau of labor statistics`）替换成单个占位符，防止正常引述专名被判抄袭。
+2. **引语豁免 (`withoutQuotes`)**：比对正文与来源前先剥除允许的原样引语；须先解码 HTML 实体、剥标签、统一弯直引号（`“”‘’` → `""''`），并去掉首尾引号与末尾标点（容忍 `"discipline,"` 与 `"discipline."` 差异）。
+
+---
+
+## 二、现代 AI 口癖与套话分层词表
+
+### 第一层：经典 AI 套话（必禁）
+
+```php
+'in a significant development',
+'it remains to be seen',
+'navigate the landscape',
+'navigating the landscape',
+'delve',
+'in conclusion',
+"in today's fast-paced",
+"in today's world",
+'ever-evolving',
+'it is worth noting',
+'it is important to note',
+'only time will tell',
+'game-changer',
+'groundbreaking',
+'seamlessly',
+'robust',
+'a testament to',
+'in the ever-changing',
+'in the realm of',
+'needless to say',
+'without a doubt',
+'at the end of the day',
+'stay tuned',
+'buckle up',
+```
+
+### 第二层：现代模型防御性对冲口癖（批量高频重灾区）
+
+模型被严格要求“不编造、不做预测”时，会自动退化成下面这组防御套话：
+
+```php
+'that distinction matters',
+'does not, by itself',
+'does not by itself',
+'there is no basis',
+'the practical question is',
+'should not be treated as',
+'is only one part of',
+'is not a promise that',
+```
+
+### 第三层：万能对比套句（正文与 H2 均高发）
+
+```php
+'answer different questions',
+'serve different purposes',
+'measure different things',
+```
+
+### 第四层：自我引用式内链句（正则拦截，按站点名参数化）
+
+模型不加约束时，几乎会在每篇放内链的段落里写出 `"FinanceWire has explained…"` 或 `"see this guide to…"`：
+
+```php
+$site = preg_quote(mb_strtolower($siteName), '/');
+$selfRefPattern = "/\b{$site}(['’]s (guide|explainer|explanation|overview)|\s+has (also )?explained)\b|\b(as (described|explained|laid out) in|see) this guide to\b|\breaders can also consider\b/u";
+```
+
+---
+
+## 三、防误报核心正则清单
+
+### 1. 指令泄露检测 `PROMPT_LEAK`
+
+```php
+// 正确：带明确指代结构才判泄露
+private const PROMPT_LEAK = '/\b(in|from|among|within|across|of) the (supplied|provided)\b|\bthe (supplied|provided) (data|figures|material|facts|information|sources?)\b|\bfact sheet\b|\bdata block\b|\bthe inputs? (provided|given|supplied)\b|\bas an ai\b/i';
+```
+
+**为什么这样写（踩坑教训）**：
+- ❌ 不要匹配裸 `"the input"`：区块链/工程文常写 `"transaction input"`、`"power input"`。
+- ❌ 不要匹配裸 `"supplied"` / `"provided"`：正常英文会写 `"agencies supplied information"`、`"the lender provided financing"`；必须要求前面有 `the`。
+- ❌ 不要匹配裸 `"material"` / `"listed"`：电池材料（`cathode material`）、上市/挂牌（`listed vehicles`）会大面积误杀。
+
+### 2. 空值与模板残留 `PLACEHOLDERS`
+
+```php
+private const PLACEHOLDERS = '/\b(None|null|undefined|NaN)\s+(percent|%|billion|million|points?|miles?|mi|km|kWh|kW|mph|hours?|minutes?)\b|(?:^|[:(\[]\s*)undefined\b|\bTODO\b|(?i:lorem ipsum)|\[(insert|source|citation)[^\]]*\]|\{\{|\}\}/';
+```
+
+**放行反例**：正常英文 `"None of the lenders..."`、`"the deadline remains undefined"` 不会误杀；`"None miles"`、`"[insert source]"`、`"{{value}}"` 会被精确拦下。
+
+### 3. 第一人称实测 `FIRST_PERSON`
+
+```php
+// 按垂类保留高风险动词，避免误杀间接引语之外的正文
+private const FIRST_PERSON = '/\b(we|our team|our editors|I)\s+(tested|reviewed|analyzed|drove|test-drove|measured|owned|spoke with|interviewed|visited|spent a week)\b/i';
+```
+
+### 4. 拒答检测 `REFUSAL_MARKERS`
+
+预处理必做：`html_entity_decode` → `strip_tags` → **弯撇号转直撇号 `str_replace('’', "'", $text)`** → 转小写合并空白。
+
+```php
+$refusalMarkers = [
+    "i can't help", 'i cannot help',
+    "i'm sorry", 'i am sorry',
+    'unable to assist', 'outside my capabilities',
+    'as an ai assistant', "i can't complete", "i cannot complete",
+    'i need to see',
+];
+```
+
+### 5. `NumberCheck`（数字防幻觉关键边界）
+
+只核对带明确量纲的数值（货币 `$`、百分比 `% / percent / percentage points`、基点 `bp / bps`、规模词 `million / billion / trillion`、倍数 `x / times`，或按垂类加 `miles / kWh / kW`）及 `since/in/from/as of + 年份`：
+- 扫描正文前先剔除 `<aside class="example">…</aside>`；
+- 先剔除专有编号术语（如 `401(k)`、`529 plans`、`8-K`、`10-K`、`S&P 500`、`Form \d+`、`Section \d+`、`Q[1-4]`、`24/7`、序数词 `1st/2nd` 及各行业型号代号）；
+- 从事实卡文本提取允许数字前，先剔除 `YYYY-MM-DD` 与 `Oct 19, 2023` 这类完整日期，防止日期日号 `19` 误放行正文里的虚假百分比 `19%`；
+- 数据块数值列允许两数之差（如 `4.2% - 4.1% = 0.1` 个百分点），但必须跳过首列日期与 `As of` 列；
+- 匹配容差：`max(0.051, abs($allowed) * 0.01)`，允许合理四舍五入与单位换算（如 `0.25%` ↔ `25 bps`、`1.5 billion` ↔ `$1,500 million`）。
+
+---
+
+## 四、给 Reviser 的英文 `fix` 指令范本
+
+每条可修 issue 必须给 Reviser 一条**可执行的英文指令**（包含精确目标值，不要只传中文报错信息）：
+
+| 问题类型 | `fix` 英文指令模板 |
+|---|---|
+| `overlap_sentence` | `This sentence repeats wording already published elsewhere. Rewrite it completely with a new sentence structure and your own words, keeping the facts. Do not delete it and do not just swap synonyms. Quotes from "quotes" may stay verbatim.` |
+| `self`（站内自重复） | `Several passages repeat stock phrasing from earlier articles on this site. Vary the wording and sentence structure throughout.` |
+| `number`（未核实数字） | `The figure "{raw}" is not in facts or data. Remove it or use the exact figure given there; do not compute new totals.` |
+| `title`（长度异常） | `The title has {len} characters; rewrite it to 50–70 characters.` |
+| `title`（标题相似） | `The title is too close to an existing headline ("{similar}"). Write a clearly different 50–70 character title.` |
+| `dek`（导语长度异常） | `The dek has {len} characters; rewrite it to 120–145 characters (must stay within {min}–{max}).` |
+| `data_block`（漏占位符） | `Insert the placeholder [[DATA:{n}]] on its own line where that table belongs and discuss what it shows.` |
+| `structure`（科普缺元素） | `Add either a concise HTML comparison <table> (with <thead> and <tbody> using only verified facts) or a clearly labelled <aside class="example">…</aside> worked example without shrinking the prose.` |
+| `leak`（提示词泄露） | `Remove every mention of a fact sheet, provided/supplied data, inputs or instructions; write strictly as a publication.` |
+| `filler`（套话超标） | `Delete filler and defensive hedging phrases (for example "that distinction matters", "does not, by itself", "it remains to be seen", "in conclusion").` |
+| `filler`（自我引用内链） | `Remove sentences about {site} itself ("{site} has explained…", "{site}'s guide to…"). Keep the link, but place it inside a sentence that states a fact.` |
+
+---
+
+## 五、批量质量巡检量化检查线
+
+每次巡检（建议按最近 100–200 篇或近 30 分钟窗口切片）核对以下 5 项：
+
+1. **高频 4-gram**：剔除站点正常机构专名后，单类模板化 4-gram 在抽样文章中的出现比例应 **< 5%**；若某新短语突然出现在 > 10% 文章中，立即列入 `filler` 词表与 Prompt 禁令。
+2. **标题与结构多样性**：
+   - `"X: Y"` 冒号式标题占比建议 **≤ 20%**；
+   - `"How to…"` 占比建议 **≤ 20%**；
+   - 直陈式标题占主体（**≥ 60%**）。
+3. **要点/FAQ 与版式分布**：`key_points` / `faq` 应自然分布在 2–5 条（不能 90% 锁死 4 条）；科普 `<table>`、`<aside class="example">`、`<ol>`、`<h3>` 分布均衡。
+4. **跳过与拒稿归因**：
+   - `insufficient_facts` 突增 → 排查抽取 prompt 的 `topic` 过滤是否过严，或参考页与选题是否不匹配；
+   - 泄露类拒稿突增 → 排查 `PROMPT_LEAK` 是否误杀行业常规词；
+   - 重合类拒稿占主流 → 排查 `FactExtractor` 摘要是否仍抄了原文句式，或 `exempt_phrases` 是否缺领域专名。
+5. **跨文复读与配图审计**：
+   - 抽检共用同一参考 URL 的多篇文章，确认未复读属于其他子主题的规则段落；
+   - 配图复用率升高时检查外链/图库翻页深度与关键词相关性，**图说 (`caption`) 使用主标签名而非文章标题**（防止图被复用时图说张冠李戴）。
