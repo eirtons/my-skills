@@ -1,6 +1,6 @@
 ---
 name: orca-orcad-preseed
-description: Fix Orca SSH hosts that stay disconnected after an Orca auto-update (or a newly added host that never connects) because uploading the new orcad bundle over the slow local link failed. Copies a complete orcad build server-to-server instead. Use when the user says "Orca 连不上 ssh 主机", "Orca 升级后远程主机断了", "orcad 预置", "preseed orcad". Do not use for adding a host to ~/.ssh/config (use ssh-add-host) or for network/key problems where plain ssh also fails.
+description: Fix Orca SSH hosts that stay disconnected after an Orca auto-update (or a newly added host that never connects) because uploading the new orcad bundle over the slow local link failed. Copies a complete orcad build server-to-server instead. Use when the user says "Orca 连不上 ssh 主机", "Orca 升级后远程主机断了", "orcad 预置", "preseed orcad". Do not use for adding a host to ~/.ssh/config (use ssh-hosts) or for network/key problems where plain ssh also fails.
 ---
 
 Background: on reconnect, Orca uploads `~/.orca-remote/orcad-0.1.0+<hash>/` (~45MB, ~238 files) plus `~/.orca-remote/runtimes/node-<hash>/` to each SSH host. The local upload link is slow (15–30KB/s), so the transfer dies and the host stays disconnected. Servers download/talk to each other fast.
