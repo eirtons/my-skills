@@ -1,6 +1,6 @@
 ---
 name: ssh-add-host
-description: Add a new SSH host to ~/.ssh/config and test the connection (direct first, falling back to the webdeploy jump host), then hand off to SSHYard import. Use when the user says "添加ssh主机", "加个服务器", "add ssh host", or gives a new server IP to connect to. Do not use for editing sshd on the server, port forwarding, or general SSH troubleshooting of existing hosts.
+description: Add a new SSH host to ~/.ssh/config and test the connection (direct first, falling back to the webdeploy jump host). Use when the user says "添加ssh主机", "加个服务器", "add ssh host", or gives a new server IP to connect to. Do not use for editing sshd on the server, port forwarding, or general SSH troubleshooting of existing hosts.
 ---
 
 ## Inputs
@@ -28,7 +28,7 @@ Need: **IP**, **别名**, **User** (default `root`), **登录方式** (密钥 `~
 5. Test: `ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new <alias> 'hostname; whoami'`. Filter out the `** WARNING: ... post-quantum` lines.
    - Key login: success = hostname printed. `Permission denied (publickey...)` → public key not on server; give the user the 3-line command below.
    - Password login: `Permission denied (...password...)` is the expected result and means reachable. Tell the user to run `ssh <alias>` themselves to enter the password.
-6. Report the final block, the test result, and remind: import into SSHYard via「从 ~/.ssh/config 导入…」(冲突选「跳过」; for an updated existing host choose「覆盖」). SSHYard imports once and does not live-sync.
+6. Report the final block and the test result.
 
 ## Putting the public key on the server (key login)
 
