@@ -1,5 +1,5 @@
 ---
-name: op-items
+name: op-item
 description: 使用 1Password CLI（op）按自然语言添加、查找、查看、复制和修改条目。当用户说“添加 OP 条目”“保存 VPS 密码”“查一下某个账号”“查看/复制密码”或要求操作 1Password 时使用。用户不需要记命令。
 ---
 
