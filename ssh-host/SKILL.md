@@ -1,5 +1,5 @@
 ---
-name: ssh-hosts
+name: ssh-host
 description: 以 1Password 为唯一服务器资料源，列出、查找、交互选择、新增或更新 SSH 主机，并按需生成本机 SSH 配置、验证连接。用户说“我有哪些服务器”“连接搬瓦工/DMIT那台”“忘了Host名称”“添加SSH主机”或指定服务器执行任务时使用。兼容 macOS、Windows、WSL；无需用户记别名。
 ---
 
@@ -61,7 +61,7 @@ description: 以 1Password 为唯一服务器资料源，列出、查找、交�
 
 ## 按需生成配置
 
-使用 OpenSSH Include 与小文件，不编写通用 SSH 配置解析器。使用独立的 ssh-hosts 目录，不占用 1Password 应用自身管理的 ~/.ssh/1Password。Agent 用当前平台的文件工具生成以下资料：
+Skill 名称为 `ssh-host`；为兼容现有连接配置，存储目录和生成标记仍保留 `ssh-hosts`，不因 Skill 改名迁移文件。使用 OpenSSH Include 与小文件，不编写通用 SSH 配置解析器。使用独立的 ssh-hosts 目录，不占用 1Password 应用自身管理的 ~/.ssh/1Password。Agent 用当前平台的文件工具生成以下资料：
 
 - `<SSH目录>/ssh-hosts/hosts/<保险库ID>-<条目ID>.conf`：一台服务器一个文件。
 - `<SSH目录>/ssh-hosts/keys/<密钥条目ID>.pub`：仅在 key_ref 指定时生成，内容只能是已核验的公钥。不同保险库存在相同密钥 ID 时，文件名加保险库 ID。
