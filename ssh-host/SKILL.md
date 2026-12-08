@@ -53,17 +53,20 @@ description: 以 1Password 为唯一服务器资料源，列出、查找、交�
 
 1. 收集地址、用户名、登录方式；端口默认 22，别名可按名称建议。已有明确记录优先沿用，不让用户重复输入。
 2. 在 1Password 和本机配置中查重别名、地址+用户+端口。地址相同但用户不同，仍需辨认，不擅自合并。
-3. 用 `op-item` 流程创建 Server 或更新指定字段。非敏感 SSH 字段可使用：
+3. 跳板可达性探测（用户未明确指定跳板时，写入 1Password 前执行只读探测；**必须验证 SSH banner 而非仅测 TCP 握手**，可用 `ssh-keyscan -T 5 -p <端口> <地址>` 同步获取主机密钥指纹）：
+   - 优先测试本机**直连**；直连可拿到 SSH banner 时，默认按直连配置（不写 `jump_ref`）。
+   - 若直连超时或不可达，且存在 `webdeploy` 跳板，则再测试**经 `webdeploy` 跳板**探测目标机 SSH banner；若经 `webdeploy` 可达，优先推荐将 `jump_ref` 指向 `webdeploy`（若 `webdeploy` 尚未录入 1Password，询问一并录入）；若直连与 `webdeploy` 均不可达，如实报告阻碍并询问。
+4. 用 `op-item` 流程创建 Server 或更新指定字段。非敏感 SSH 字段可使用：
    `op item edit <ID> --vault Main 'SSH.alias[text]=example' 'SSH.port[text]=22' 'SSH.auth[text]=agent'`
    没有要求修改的密码、备注、标签、其他字段全部保留。修改后按 ID 重读核对。
-4. 新增/修改连接信息时接着生成所选主机的本机配置；其他电脑在下次使用时重新生成，不宣称已主动更新所有电脑。
-5. 新增 `auth=agent` 主机时，若验证出现公钥 `Permission denied` 或跳过首次连接、尚未确认免密登录，必须在结尾主动提醒用户将公钥写入目标机对应用户的 `~/.ssh/authorized_keys`（目录 `700`、文件 `600`）。生成命令前必须实时重读最新公钥（`key_ref` 公钥、本机 `~/.ssh/*.pub` 或当前 SSH Agent 公钥，多把时标明用途，严禁泄露私钥），不沿用会话早期缓存：
-   - **首选（适配禁用密码 SSH 的服务器，Web 终端 / 云控制台直接执行）**：给出防乱码、防粘行的纯单行精简命令，例如：
-     `:; install -d -m 700 ~/.ssh && printf '\n<公钥>\n' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys #`
-     其中 `printf '\n...\n'` 防止原文件末尾缺换行导致公钥粘行，首尾 `:;` 与 ` #` 兜底防止 Web 终端括号粘贴漏出 `^[[200~` / `~` 报错；同时提示优先用右键粘贴或 `Ctrl+Shift+V`（避免直接 `Ctrl+V`），也可在云控制台直接绑定 SSH 密钥或用面板文件编辑写入。
+5. 新增/修改连接信息时接着生成所选主机的本机配置；其他电脑在下次使用时重新生成，不宣称已主动更新所有电脑。
+6. 新增 `auth=agent` 主机时，若验证出现公钥 `Permission denied` 或跳过首次连接、尚未确认免密登录，必须在结尾主动提醒用户将公钥写入目标机对应用户的 `~/.ssh/authorized_keys`（目录 `700`、文件 `600`）。生成命令前必须实时重读最新公钥（`key_ref` 公钥、本机 `~/.ssh/*.pub` 或当前 SSH Agent 公钥，多把时标明用途，严禁泄露私钥），不沿用会话早期缓存：
+   - **首选（适配禁用密码 SSH 的服务器，Web 终端 / 云控制台直接执行）**：给出极简单行命令：
+     `umask 077 && mkdir -p ~/.ssh && printf '\n<公钥>\n' >> ~/.ssh/authorized_keys`
+     其中 `umask 077` 保证新建目录 `700`、文件 `600`，`printf '\n...\n'` 防止原文件末尾缺换行导致公钥粘行；同时提示 Web 终端用右键粘贴或 `Ctrl+Shift+V`（避免直接 `Ctrl+V` 触发 `^[[200~` 括号粘贴报错），也可在云控制台直接绑定 SSH 密钥或用面板文件编辑写入。
    - **可选（仅目标机允许密码 SSH 时）**：本机终端使用 `ssh-copy-id -i <公钥路径> <别名>`（Unix/Git Bash）或经刚生成的别名管道写入（Windows 侧去除 `\r`，严禁使用 sshpass/Expect 自动注入密码）。
    提醒写入后可立即复验连通性。
-6. 修改通讯录端口不等于修改服务器 sshd；部署、重启、修改线上设置遵守用户的另行确认规则。
+7. 修改通讯录端口不等于修改服务器 sshd；部署、重启、修改线上设置遵守用户的另行确认规则。
 
 ## 按需生成配置
 
@@ -103,7 +106,7 @@ Host *
 - agent + key_ref：通过 `op read` 只取公钥，核验格式/指纹，写本机 .pub 后设置带引号的 `IdentityFile` 和 `IdentitiesOnly yes`。私钥签名仍由本机 Agent 完成。
 - agent 不带 key_ref：沿用现有 Agent 和身份选择，不写某台电脑的私钥路径，不改全局 socket。
 - password：该主机可设置 `PubkeyAuthentication no`、`PreferredAuthentications keyboard-interactive,password`；不把密码写入任何配置，不使用 sshpass 或 Expect 自动注入。交互登录由用户在终端完成。
-- jump_ref：按 ID 获取跳板条目，先生成跳板的配置，再写 `ProxyJump <跳板别名>`；检测循环、别名冲突和缺失引用，不默默退回直连。没有配置跳板时，不自动使用任何旧服务器作为跳板。
+- jump_ref：按 ID 获取跳板条目，先生成跳板的配置，再写 `ProxyJump <跳板别名>`；检测循环、别名冲突和缺失引用，不默默退回直连。条目未配置 `jump_ref` 时，生成配置不自动套用任何旧服务器作为跳板（新增主机探测见「新增与更新」步骤 3）。
 - 服务器/密钥不在 1Password、已归档/删除或无法访问时，停止本次连接并报告。未获明确清理授权，不批量删除缓存；原生 ssh 不会自动刷新缓存，Agent 管理的连接才保证使用前读取最新记录。
 
 ## 验证与连接
@@ -111,7 +114,7 @@ Host *
 - 写入前保存所选别名的 `ssh -G` 摘要；写入后核对 hostname、user、port、proxyjump、identityagent、identityfile 与期望一致。检查其他既有服务（如 github.com）的有效配置没有改变。
 - 若校验失败，恢复本次修改的配置，报告具体差异；不要为了通过检查改用户的全局认证方式。
 - 用户要求新增、迁移或连接时，可执行只读检查：`ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes <alias> 'hostname; whoami'`。主机未在 known_hosts 中时，按用户允许的首次信任方式核验，不能设置 StrictHostKeyChecking=no。
-- 明确区分网络不可达、主机密钥问题、身份验证失败和登录成功。Permission denied 不是登录成功；`auth=agent` 出现 Permission denied 时核对已提交公钥，按「新增与更新」步骤 5 提醒用户写入远端 `authorized_keys` 并提供可直接复制的命令。密码登录的 BatchMode 失败不能验证密码正确。
+- 明确区分网络不可达、主机密钥问题、身份验证失败和登录成功。Permission denied 不是登录成功；`auth=agent` 出现 Permission denied 时核对已提交公钥，按「新增与更新」步骤 6 提醒用户写入远端 `authorized_keys` 并提供可直接复制的命令。密码登录的 BatchMode 失败不能验证密码正确。
 - 登录成功后才执行用户要求的命令；“查找/选择主机”本身不授权部署、重启或其他变更。
 - 报告所选名称/别名、是否已更新本机配置和实际连接结果；不回显密码，不声称测试了其他电脑。
 
