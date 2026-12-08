@@ -57,7 +57,11 @@ description: 以 1Password 为唯一服务器资料源，列出、查找、交�
    `op item edit <ID> --vault Main 'SSH.alias[text]=example' 'SSH.port[text]=22' 'SSH.auth[text]=agent'`
    没有要求修改的密码、备注、标签、其他字段全部保留。修改后按 ID 重读核对。
 4. 新增/修改连接信息时接着生成所选主机的本机配置；其他电脑在下次使用时重新生成，不宣称已主动更新所有电脑。
-5. 修改通讯录端口不等于修改服务器 sshd；部署、重启、修改线上设置遵守用户的另行确认规则。
+5. 新增 `auth=agent` 主机时，若验证出现公钥 `Permission denied` 或跳过首次连接、尚未确认免密登录，必须在结尾主动提醒用户将公钥写入目标机对应用户的 `~/.ssh/authorized_keys`（目录 `700`、文件 `600`），并按当前平台直接给出两类可复制命令：
+   - 本机终端经刚生成的别名管道写入（如用密码交互一次，Windows 侧去除 `\r`，严禁使用 sshpass/Expect 自动注入密码）。
+   - 服务器面板终端 / 云控制台直接执行的去重追加命令（`grep -qxF` 判重，不泄露私钥）。
+   公钥来源按实际检查给出（`key_ref` 公钥、本机 `~/.ssh/*.pub` 或当前 SSH Agent 公钥，存在多把公钥时标明用途），提醒写入后可立即复验连通性。
+6. 修改通讯录端口不等于修改服务器 sshd；部署、重启、修改线上设置遵守用户的另行确认规则。
 
 ## 按需生成配置
 
@@ -105,7 +109,7 @@ Host *
 - 写入前保存所选别名的 `ssh -G` 摘要；写入后核对 hostname、user、port、proxyjump、identityagent、identityfile 与期望一致。检查其他既有服务（如 github.com）的有效配置没有改变。
 - 若校验失败，恢复本次修改的配置，报告具体差异；不要为了通过检查改用户的全局认证方式。
 - 用户要求新增、迁移或连接时，可执行只读检查：`ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes <alias> 'hostname; whoami'`。主机未在 known_hosts 中时，按用户允许的首次信任方式核验，不能设置 StrictHostKeyChecking=no。
-- 明确区分网络不可达、主机密钥问题、身份验证失败和登录成功。Permission denied 不是登录成功。密码登录的 BatchMode 失败不能验证密码正确。
+- 明确区分网络不可达、主机密钥问题、身份验证失败和登录成功。Permission denied 不是登录成功；`auth=agent` 出现 Permission denied 时核对已提交公钥，按「新增与更新」步骤 5 提醒用户写入远端 `authorized_keys` 并提供可直接复制的命令。密码登录的 BatchMode 失败不能验证密码正确。
 - 登录成功后才执行用户要求的命令；“查找/选择主机”本身不授权部署、重启或其他变更。
 - 报告所选名称/别名、是否已更新本机配置和实际连接结果；不回显密码，不声称测试了其他电脑。
 
