@@ -43,7 +43,7 @@ description: 以 1Password 为唯一服务器资料源，列出、查找、交�
 
 ## 列出、查找与选择
 
-1. `op item list --vault Main --categories Server --format=json` 获取候选，再按需获取条目。CLI JSON 留在内存，输出仅含 ID、标题、地址、用户、端口和别名。
+1. `op item list --vault Main --categories Server --format=json` 获取候选，仅按需并发获取条目（禁止无 `--categories` 拉全库或无差别串行 `op item get`）。CLI JSON 留在内存，输出仅含 ID、标题、地址、用户、端口和别名。
 2. 对标题、地址、alias、用途/供应商备注本地匹配。可以把“搬瓦工”与明确的 bwg 备注关联，不凭空猜供应商。
 3. 唯一明确匹配即可选用；多个候选用“标题 · 别名 · 用户@地址:端口”交互选择；无匹配不擅自新增。
 4. 同次对话沿用已选择目标，每次执行简短标明主机；切换目标或新对话重新定位。
@@ -51,22 +51,30 @@ description: 以 1Password 为唯一服务器资料源，列出、查找、交�
 
 ## 新增与更新
 
-1. 收集地址、用户名、登录方式；端口默认 22，别名可按名称建议。已有明确记录优先沿用，不让用户重复输入。
-2. 在 1Password 和本机配置中查重别名、地址+用户+端口。地址相同但用户不同，仍需辨认，不擅自合并。
-3. 跳板可达性探测（用户未明确指定跳板时，写入 1Password 前执行只读探测；**必须验证 SSH banner 而非仅测 TCP 握手**，可用 `ssh-keyscan -T 5 -p <端口> <地址>` 同步获取主机密钥指纹）：
-   - 优先测试本机**直连**；直连可拿到 SSH banner 时，默认按直连配置（不写 `jump_ref`）。
-   - 若直连超时或不可达，且存在 `webdeploy` 跳板，则再测试**经 `webdeploy` 跳板**探测目标机 SSH banner；若经 `webdeploy` 可达，优先推荐将 `jump_ref` 指向 `webdeploy`（若 `webdeploy` 尚未录入 1Password，询问一并录入）；若直连与 `webdeploy` 均不可达，如实报告阻碍并询问。
-4. 用 `op-item` 流程创建 Server 或更新指定字段。非敏感 SSH 字段可使用：
-   `op item edit <ID> --vault Main 'SSH.alias[text]=example' 'SSH.port[text]=22' 'SSH.auth[text]=agent'`
-   没有要求修改的密码、备注、标签、其他字段全部保留。修改后按 ID 重读核对。
-5. 新增/修改连接信息时接着生成所选主机的本机配置；其他电脑在下次使用时重新生成，不宣称已主动更新所有电脑。
-6. 新增 `auth=agent` 主机时，若验证出现公钥 `Permission denied` 或跳过首次连接、尚未确认免密登录，必须在结尾主动提醒用户将公钥写入目标机对应用户的 `~/.ssh/authorized_keys`（目录 `700`、文件 `600`）。生成命令前必须实时重读最新公钥（`key_ref` 公钥、本机 `~/.ssh/*.pub` 或当前 SSH Agent 公钥，多把时标明用途，严禁泄露私钥），不沿用会话早期缓存：
+以最少往返完成新增，拆为「并行只读预检 → 单题确认 → 批处理落盘」三步：
+
+1. **阶段一：并行只读预检（合并为单次命令执行）**
+   - 提取用户文字或截图中的标题、地址、备注；未指定字段先套用默认建议值：**保险库 `Main`、别名同名称、用户 `root`、端口 `22`、登录方式 `agent`**，已有明确记录优先沿用，不让用户重复输入。
+   - 同一次命令中并发完成三项只读检查（同一会话已确认 `op` 可用时不再重复跑 `op --version` / `op vault list`）：
+     - **本地查重与跳板定位**：读主配置及 `ssh-hosts/hosts/*.conf`，检查别名与地址冲突，并直接提取已有跳板（如 `webdeploy`）文件头的 `source: op://<vault-id>/<item-id>`，免去额外查库。
+     - **1Password 最小化查重**：仅运行 `op item list --vault Main --categories Server --format=json`；只对标题疑似重复或本机无对应 `<vault-id>-<item-id>.conf` 托管文件的少量条目按需并发 `op item get` 核对 `url`，禁止全量串行拉取。地址相同但用户不同仍需辨认，不擅自合并。
+     - **SSH banner 与指纹探测**：用户未指定跳板时，用短超时探测 SSH banner（**必须验证 SSH banner 而非仅测 TCP 握手**，用 `ssh-keyscan -T 3 -p <端口> <地址>` 同步获取主机密钥 SHA256 指纹）：优先测本机**直连**；直连超时或不可达且存在 `webdeploy` 跳板时，立即经 `webdeploy` 探测目标机 SSH banner 与指纹，优先推荐 `jump_ref` 指向 `webdeploy`（若 `webdeploy` 未入库则一并提议录入）；均不可达时如实报告阻碍。
+2. **单题确认（最多 1 次交互）**
+   - 将阶段一确定的完整摘要（标题、保险库、别名、`用户@地址:端口`、`auth`、直连或 `ProxyJump <跳板>`、主机密钥指纹，以及发现的冲突/异常）合并为 **1 道交互确认题**，不要拆成多题连问。
+   - 推荐项置顶：「按以上信息写入 1Password、生成配置、信任指纹并测试连接」；备选「仅写入并生成配置，暂不测试」；用户可在自定义输入中一次性修改任意字段（如非 `root` 用户、端口、密码登录或跳板）。
+3. **阶段二：批处理落盘与校验（合并为单次命令执行）**
+   - **单次创建 1Password 条目**：新增 Server 时，在内存中构造含内置字段（`title`、`url`、`username`、可选 `password`/`notesPlain`）与 `SSH` 分区（`alias`、`port`、`auth`、可选 `key_ref`/`jump_ref`）的完整 JSON，经 stdin 一次性提交：
+     `op item create --vault Main --tags '服务器' --format=json -`
+     省去 `op item template get` 与后续 `op item edit` 两次串行调用（仅当 CLI 返回字段结构不兼容错误时再回退 `op-item` 模板流程）。密码严格遵循 `op-item` 规则仅走内存与 stdin。更新已有条目时仅改指定非敏感字段（`op item edit <ID> --vault Main 'SSH.alias[text]=example' ...`），保留未改字段与标签；程序化调用非 stdin 的 `op` 命令时显式关闭 stdin，避免误报 `invalid JSON provided`。
+   - **精简核对**：未写入密码且 `op item create --format=json` 返回完整条目 JSON、字段齐全时，直接核对返回 JSON 即可，无需再多调一次 `op item get`；若写入了密码（按 `op-item` 重读比对 CONCEALED 原值）、执行了 `op item edit` 或请求超时/返回异常，再按 ID 重读核对（超时先查重，不盲目重提交）。
+   - **一次生成配置并测试**：主配置已含有效 `Include` 且无别名冲突时不改主配置；原子写入目标托管 `.conf`（跳板托管文件已存在且有效时不重写），仅对目标别名与代表性既有服务（如 `github.com`）跑精简 `ssh -G` 核对，随后按已确认指纹执行只读连通测试。其他电脑下次使用时按需重新生成，不宣称已主动更新所有电脑。
+4. **公钥写入提醒**：新增 `auth=agent` 主机时，若验证出现公钥 `Permission denied` 或跳过首次连接、尚未确认免密登录，必须在结尾主动提醒用户将公钥写入目标机对应用户的 `~/.ssh/authorized_keys`（目录 `700`、文件 `600`）。生成命令前必须实时重读最新公钥（`key_ref` 公钥、本机 `~/.ssh/*.pub` 或当前 SSH Agent 公钥，多把时标明用途，严禁泄露私钥），不沿用会话早期缓存：
    - **首选（适配禁用密码 SSH 的服务器，Web 终端 / 云控制台直接执行）**：给出极简单行命令：
      `umask 077 && mkdir -p ~/.ssh && printf '\n<公钥>\n' >> ~/.ssh/authorized_keys`
      其中 `umask 077` 保证新建目录 `700`、文件 `600`，`printf '\n...\n'` 防止原文件末尾缺换行导致公钥粘行；同时提示 Web 终端用右键粘贴或 `Ctrl+Shift+V`（避免直接 `Ctrl+V` 触发 `^[[200~` 括号粘贴报错），也可在云控制台直接绑定 SSH 密钥或用面板文件编辑写入。
    - **可选（仅目标机允许密码 SSH 时）**：本机终端使用 `ssh-copy-id -i <公钥路径> <别名>`（Unix/Git Bash）或经刚生成的别名管道写入（Windows 侧去除 `\r`，严禁使用 sshpass/Expect 自动注入密码）。
    提醒写入后可立即复验连通性。
-7. 修改通讯录端口不等于修改服务器 sshd；部署、重启、修改线上设置遵守用户的另行确认规则。
+5. 修改通讯录端口不等于修改服务器 sshd；部署、重启、修改线上设置遵守用户的另行确认规则。
 
 ## 按需生成配置
 
@@ -81,7 +89,7 @@ Skill 名称为 `ssh-host`；为兼容现有连接配置，存储目录和生成
 1. 读取主配置以及 Include 的文件（展开引号、相对路径和 glob，避免循环）。识别精确别名与 Host 通配规则，记录来源。Rex、OrbStack 等工具拥有的文件只读取。判断最终取值使用 `ssh -G <alias>`，不能仅靠 grep；`ssh -G` 也可能执行已有 Match exec，只对用户已有可信配置使用。
 2. 验证所有待生成字段：alias 为字母/数字开头的字母数字、下划线或连字符；user 不含空白、换行、控制字符、引号或 SSH 展开符；地址仅为合法 IPv4/IPv6/域名；port 为 1–65535 整数；ID 为 CLI 返回的合法 ID。拒绝多行、通配符、shell 表达式或额外指令。引用只接受上述 op://ID 格式，不接受任意命令。
 3. 同别名仍在非托管文件时，不靠 Include 顺序强行覆盖。先展示冲突；只有用户授权迁移且字段已对账才移除原来的精确主机块。含多个别名、特殊选项或工具托管块时不能按简单模板删改，先说明差异。
-4. 备份会修改的现有文件，文件名带时间且不覆盖旧备份。写新文件先用同目录临时文件，校验成功再原子替换；失败保留原配置。macOS/Linux 对目录设 700、配置和公钥设 600；Windows 使用原有用户目录 ACL，不套用 chmod。
+4. 备份会修改的现有文件，文件名带时间且不覆盖旧备份（`hosts/` 目录内备份后缀不得以 `.conf` 结尾，如 `.conf.bak-YYYYMMDD-HHMMSS`，避免被 `*.conf` glob 引入）。写新文件先用同目录临时文件，校验成功再原子替换；失败保留原配置。macOS/Linux 对目录设 700、配置和公钥设 600；Windows 保留原有用户目录 ACL，不套用 chmod，原子替换后若新文件继承了多余管理员 ACE（导致 Win32-OpenSSH 报 `Bad permissions`），用 `icacls` 移除该继承权限。
 5. 主配置的 Include 必须处于明确的全局上下文，并先于会覆盖这些主机值的通用默认项。已有工具顶部 Include 保留；必要时以 `Host *` 重置其 Match/Host 上下文。托管文件末尾也写 `Host *`，避免影响后续 Include。不得重排无关配置。
 
 示例（路径按当前 SSH 客户端解释，不是 Agent 所在 shell 猜测）：
@@ -106,15 +114,15 @@ Host *
 - agent + key_ref：通过 `op read` 只取公钥，核验格式/指纹，写本机 .pub 后设置带引号的 `IdentityFile` 和 `IdentitiesOnly yes`。私钥签名仍由本机 Agent 完成。
 - agent 不带 key_ref：沿用现有 Agent 和身份选择，不写某台电脑的私钥路径，不改全局 socket。
 - password：该主机可设置 `PubkeyAuthentication no`、`PreferredAuthentications keyboard-interactive,password`；不把密码写入任何配置，不使用 sshpass 或 Expect 自动注入。交互登录由用户在终端完成。
-- jump_ref：按 ID 获取跳板条目，先生成跳板的配置，再写 `ProxyJump <跳板别名>`；检测循环、别名冲突和缺失引用，不默默退回直连。条目未配置 `jump_ref` 时，生成配置不自动套用任何旧服务器作为跳板（新增主机探测见「新增与更新」步骤 3）。
+- jump_ref：若本机已有对应的有效跳板托管配置可直接复用别名，否则按 ID 获取跳板条目并先生成跳板配置，再写 `ProxyJump <跳板别名>`；检测循环、别名冲突和缺失引用，不默默退回直连。条目未配置 `jump_ref` 时，生成配置不自动套用任何旧服务器作为跳板（新增主机探测见「新增与更新」步骤 1）。
 - 服务器/密钥不在 1Password、已归档/删除或无法访问时，停止本次连接并报告。未获明确清理授权，不批量删除缓存；原生 ssh 不会自动刷新缓存，Agent 管理的连接才保证使用前读取最新记录。
 
 ## 验证与连接
 
-- 写入前保存所选别名的 `ssh -G` 摘要；写入后核对 hostname、user、port、proxyjump、identityagent、identityfile 与期望一致。检查其他既有服务（如 github.com）的有效配置没有改变。
+- 写入后用 `ssh -G` 核对所选别名的 hostname、user、port、proxyjump、identityagent、identityfile 与期望一致，并检查代表性既有服务（如 github.com）的有效配置没有改变；仅当修改已有别名或主配置时，写入前先保存其 `ssh -G` 摘要供对比。
 - 若校验失败，恢复本次修改的配置，报告具体差异；不要为了通过检查改用户的全局认证方式。
-- 用户要求新增、迁移或连接时，可执行只读检查：`ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes <alias> 'hostname; whoami'`。主机未在 known_hosts 中时，按用户允许的首次信任方式核验，不能设置 StrictHostKeyChecking=no。
-- 明确区分网络不可达、主机密钥问题、身份验证失败和登录成功。Permission denied 不是登录成功；`auth=agent` 出现 Permission denied 时核对已提交公钥，按「新增与更新」步骤 6 提醒用户写入远端 `authorized_keys` 并提供可直接复制的命令。密码登录的 BatchMode 失败不能验证密码正确。
+- 用户要求新增、迁移或连接时，可执行只读检查：`ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes <alias> 'hostname; whoami'`。主机未在 known_hosts 中时，按用户允许的首次信任方式核验（用户已在单题确认阶段核验指纹并同意信任时，可用 `StrictHostKeyChecking=accept-new` 一次完成），不能设置 StrictHostKeyChecking=no。
+- 明确区分网络不可达、主机密钥问题、身份验证失败和登录成功。Permission denied 不是登录成功；`auth=agent` 出现 Permission denied 时核对已提交公钥，按「新增与更新」步骤 4 提醒用户写入远端 `authorized_keys` 并提供可直接复制的命令。密码登录的 BatchMode 失败不能验证密码正确。
 - 登录成功后才执行用户要求的命令；“查找/选择主机”本身不授权部署、重启或其他变更。
 - 报告所选名称/别名、是否已更新本机配置和实际连接结果；不回显密码，不声称测试了其他电脑。
 
