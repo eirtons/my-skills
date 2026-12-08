@@ -56,7 +56,7 @@ description: 以 1Password 为唯一服务器资料源，列出、查找、交�
 1. **阶段一：并行只读预检（合并为单次命令执行）**
    - 提取用户文字或截图中的标题、地址、备注；未指定字段先套用默认建议值：**保险库 `Main`、别名同名称、用户 `root`、端口 `22`、登录方式 `agent`**，已有明确记录优先沿用，不让用户重复输入。
    - 同一次命令中并发完成三项只读检查（同一会话已确认 `op` 可用时不再重复跑 `op --version` / `op vault list`）：
-     - **本地查重与跳板定位**：读主配置及 `ssh-hosts/hosts/*.conf`，检查别名与地址冲突，并直接提取已有跳板（如 `webdeploy`）文件头的 `source: op://<vault-id>/<item-id>`，免去额外查库。
+     - **本地查重与跳板定位**：读主配置及 `ssh-hosts/*.conf`，检查别名与地址冲突，并直接提取已有跳板（如 `webdeploy`）文件头的 `source: op://<vault-id>/<item-id>`，免去额外查库。
      - **1Password 最小化查重**：仅运行 `op item list --vault Main --categories Server --format=json`；只对标题疑似重复或本机无对应 `<vault-id>-<item-id>.conf` 托管文件的少量条目按需并发 `op item get` 核对 `url`，禁止全量串行拉取。地址相同但用户不同仍需辨认，不擅自合并。
      - **SSH banner 与指纹探测**：用户未指定跳板时，用短超时探测 SSH banner（**必须验证 SSH banner 而非仅测 TCP 握手**，用 `ssh-keyscan -T 3 -p <端口> <地址>` 同步获取主机密钥 SHA256 指纹）：优先测本机**直连**；直连超时或不可达且存在 `webdeploy` 跳板时，立即经 `webdeploy` 探测目标机 SSH banner 与指纹，优先推荐 `jump_ref` 指向 `webdeploy`（若 `webdeploy` 未入库则一并提议录入）；均不可达时如实报告阻碍。
 2. **单题确认（最多 1 次交互）**
@@ -80,23 +80,23 @@ description: 以 1Password 为唯一服务器资料源，列出、查找、交�
 
 Skill 名称为 `ssh-host`；为兼容现有连接配置，存储目录和生成标记仍保留 `ssh-hosts`，不因 Skill 改名迁移文件。使用 OpenSSH Include 与小文件，不编写通用 SSH 配置解析器。使用独立的 ssh-hosts 目录，不占用 1Password 应用自身管理的 ~/.ssh/1Password。Agent 用当前平台的文件工具生成以下资料：
 
-- `<SSH目录>/ssh-hosts/hosts/<保险库ID>-<条目ID>.conf`：一台服务器一个文件。
+- `<SSH目录>/ssh-hosts/<保险库ID>-<条目ID>.conf`：一台服务器一个文件。
 - `<SSH目录>/ssh-hosts/keys/<密钥条目ID>.pub`：仅在 key_ref 指定时生成，内容只能是已核验的公钥。不同保险库存在相同密钥 ID 时，文件名加保险库 ID。
-- 主配置只需一次引入 hosts 目录；每次使用重新读取 1Password，只更新所选主机及其跳板链的文件。文件头注明由 ssh-hosts 根据条目生成，不要手动修改。
+- 主配置只需一次引入 `ssh-hosts/*.conf`（不会误加载 `keys/*.pub`）；每次使用重新读取 1Password，只更新所选主机及其跳板链的文件。文件头注明由 ssh-hosts 根据条目生成，不要手动修改。若在其他电脑发现旧版 `ssh-hosts/hosts/*.conf` 目录，可提示并迁至 `ssh-hosts/*.conf` 同步更新 `Include`。
 
 步骤：
 
 1. 读取主配置以及 Include 的文件（展开引号、相对路径和 glob，避免循环）。识别精确别名与 Host 通配规则，记录来源。Rex、OrbStack 等工具拥有的文件只读取。判断最终取值使用 `ssh -G <alias>`，不能仅靠 grep；`ssh -G` 也可能执行已有 Match exec，只对用户已有可信配置使用。
 2. 验证所有待生成字段：alias 为字母/数字开头的字母数字、下划线或连字符；user 不含空白、换行、控制字符、引号或 SSH 展开符；地址仅为合法 IPv4/IPv6/域名；port 为 1–65535 整数；ID 为 CLI 返回的合法 ID。拒绝多行、通配符、shell 表达式或额外指令。引用只接受上述 op://ID 格式，不接受任意命令。
 3. 同别名仍在非托管文件时，不靠 Include 顺序强行覆盖。先展示冲突；只有用户授权迁移且字段已对账才移除原来的精确主机块。含多个别名、特殊选项或工具托管块时不能按简单模板删改，先说明差异。
-4. 备份会修改的现有文件，文件名带时间且不覆盖旧备份（`hosts/` 目录内备份后缀不得以 `.conf` 结尾，如 `.conf.bak-YYYYMMDD-HHMMSS`，避免被 `*.conf` glob 引入）。写新文件先用同目录临时文件，校验成功再原子替换；失败保留原配置。macOS/Linux 对目录设 700、配置和公钥设 600；Windows 保留原有用户目录 ACL，不套用 chmod，原子替换后若新文件继承了多余管理员 ACE（导致 Win32-OpenSSH 报 `Bad permissions`），用 `icacls` 移除该继承权限。
+4. 备份会修改的现有文件，文件名带时间且不覆盖旧备份（`ssh-hosts/` 目录内备份后缀不得以 `.conf` 结尾，如 `.conf.bak-YYYYMMDD-HHMMSS`，避免被 `*.conf` glob 引入）。写新文件先用同目录临时文件，校验成功再原子替换；失败保留原配置。macOS/Linux 对目录设 700、配置和公钥设 600；Windows 保留原有用户目录 ACL，不套用 chmod，原子替换后若新文件继承了多余管理员 ACE（导致 Win32-OpenSSH 报 `Bad permissions`），分两步用 `icacls`（先 `/inheritance:d` 再 `/remove`）移除该继承权限。
 5. 主配置的 Include 必须处于明确的全局上下文，并先于会覆盖这些主机值的通用默认项。已有工具顶部 Include 保留；必要时以 `Host *` 重置其 Match/Host 上下文。托管文件末尾也写 `Host *`，避免影响后续 Include。不得重排无关配置。
 
 示例（路径按当前 SSH 客户端解释，不是 Agent 所在 shell 猜测）：
 
 ```sshconfig
 Host *
-    Include ~/.ssh/ssh-hosts/hosts/*.conf
+    Include ~/.ssh/ssh-hosts/*.conf
 Host *
 ```
 
