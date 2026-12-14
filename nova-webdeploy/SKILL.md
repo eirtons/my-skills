@@ -1,6 +1,6 @@
 ---
 name: nova-webdeploy
-description: 将新建或已有的 Laravel 业务站接入 ~/novacode/webdeploy 部署平台，或更新平台项目部署脚本与 ProjectSeeder：自动探测源项目特征、按需复用 laravel-general 或新建 deploy-scripts/<slug>/、补齐联动清理与守卫测试并在容器内验收。Use when 用户要求「接入 webdeploy」「新增部署脚本」「加到 ProjectSeeder」「把新站加到 webdeploy」「更新 webdeploy 部署脚本」。Do not use for 业务站点日常开发（用 nova-laravel-starter）、webdeploy 平台自身业务功能开发、操作主机或执行具体域名上线。
+description: 将新建或已有的 Laravel 业务站接入 ~/novacode/webdeploy 部署平台，或更新平台项目部署脚本与 ProjectSeeder：自动探测源项目特征、按需复用 laravel-general 或新建项目专属脚本目录、补齐联动清理与守卫测试并在容器内验收。Use when 用户要求「接入 webdeploy」「新增部署脚本」「加到 ProjectSeeder」「把新站加到 webdeploy」「更新 webdeploy 部署脚本」。Do not use for 业务站点日常开发（用 nova-laravel-starter）、webdeploy 平台自身业务功能开发、操作主机或执行具体域名上线。
 ---
 
 # Nova WebDeploy 项目接入与部署脚本
@@ -25,7 +25,7 @@ description: 将新建或已有的 Laravel 业务站接入 ~/novacode/webdeploy 
 3. **探测业务站运行特征**（忽略注释和纯开发命令）：
    - `.env.example`（是否注释 `DB_*`、是否有 `CLOUDFLARE_API_TOKEN`、`NOVA_PRESET_*` 或特需配置）；
    - `composer.json`（PHP 版本、是否含 `inova/nova-admin`、`filament:upgrade` / `filament:assets`）；
-   - `package.json`、`package-lock.json`、`.gitignore`（是否需 `npm ci && npm run build`，`public/build` 是否未入库）；
+   - `package.json`、`package-lock.json`、`.gitignore`（是否需要安装前端依赖并构建，`public/build` 是否未入库）；
    - `config/filesystems.php` 及上传逻辑（是否依赖 `storage:link`，图库/上传目录是否在 `storage/app/public/` 需在更新时保留）；
    - `routes/console.php`、`app/Jobs/`、`config/queue.php`（是否有定时任务、队列消费方式、任务超时与 `retry_after`）；
    - `database/seeders/`、`config/nova-admin.php`、`site-presets.json` 及已有部署文档（首建数据是否随 Git 交付、是否启用 `site_presets`、默认管理员初始化、是否有额外 Artisan 命令如 `sitemap:build`）。
@@ -66,9 +66,9 @@ description: 将新建或已有的 Laravel 业务站接入 ~/novacode/webdeploy 
 
 新写脚本须对照平台 `app/Services/DeployService.php` 和 `tests/Unit/Architecture/DeployScriptsInvariantTest.php`：
 
-1. **严格退出与成功标记**：校验域名与必要变量，关键步骤失败立即退出；三份脚本仅在成功结束时输出 `===WEBDEPLOY_SCRIPT_SUCCESS===`。
+1. **严格退出与成功标记**：三份脚本启用 `set -e`，校验域名与必要变量。关键命令逐行独立执行，失败立即退出。不要用 `&&` 串联关键步骤，左侧失败时 Bash 可能继续执行后续命令。仅在全部成功后输出 `===WEBDEPLOY_SCRIPT_SUCCESS===`。
 2. **Git 凭据安全**：设置 `export GIT_TERMINAL_PROMPT=0`，统一走注入的 `GIT_ASKPASS` 认证；**严禁**写 `credential.helper` 或在 URL 中拼 `$GIT_PASSWORD@`。
-3. **保护已有站点与宝塔 Nginx（`create.sh`）**：防在已有 `.env` / `.git` 上重跑首建；清理宝塔默认文件（`404.html`、`index.html`、`.htaccess`、解锁并删 `.user.ini`），将 Nginx `root` 指向 `$SITE_PATH/public`、注释 `error_page 404 /404.html;`、写 Laravel `try_files` 伪静态并执行 `nginx -t && nginx -s reload`。
+3. **保护已有站点与宝塔 Nginx（`create.sh`）**：防在已有 `.env` / `.git` 上重跑首建；清理宝塔默认文件（`404.html`、`index.html`、`.htaccess`、解锁并删 `.user.ini`），将 Nginx `root` 指向 `$SITE_PATH/public`、注释 `error_page 404 /404.html;`、写 Laravel `try_files` 伪静态。先单独执行 `nginx -t`，通过后再另起一行执行 `nginx -s reload`。
 4. **数据库变量（`create.sh`）**：必须写入 `DB_DATABASE=$WEBDEPLOY_DB_NAME`、`DB_USERNAME=$WEBDEPLOY_DB_USERNAME`、`DB_PASSWORD=$WEBDEPLOY_DB_PASSWORD`（兼容 `.env.example` 中可能被注释的 `# DB_*` 行）。
 5. **Cloudflare Token（`create.sh` & `update.sh`）**：非空时必须按精确行写入：
    ```bash
@@ -78,7 +78,7 @@ description: 将新建或已有的 Laravel 业务站接入 ~/novacode/webdeploy 
 6. **建站预设转写（`create.sh`）**：支持 `site-presets.json` 时，首次 seed 前把 `WEBDEPLOY_PRESET_<KEY>` 转写为 `NOVA_PRESET_<KEY>` 写入 `.env`，未选的不覆盖空默认值。
 7. **默认管理员与首建快照（`create.sh`）**：保留项目原有默认管理员初始化逻辑（如 `NovaAdminSeeder` 默认 `nova / nova`），不擅自破坏密码逻辑并在结尾提醒修改密码。**仅在用户明确要求迁站时处理快照**，且必须校验完整性（如 `SHA256SUMS`）、拒绝非空库、导入成功后重命名标记已导入。
 8. **安全更新（`update.sh`）**：按 `git fetch origin "refs/heads/$BRANCH"` 与 `git reset --hard FETCH_HEAD` 更新；`git clean -fd` **必须**排除 `-e 'public/*.txt'`（有图库/上传文件时同步排除 `-e storage/ -e public/storage`）；保留 `.env`、`APP_KEY`、线上稿件、图库与运营配置；迁移后再 `optimize:clear` 与重建缓存，**严禁**重放首建 seed、预设或快照。
-9. **前端构建、权限与进程**：需要构建前端时执行 `npm ci --no-audit --no-fund && npm run build`，完成后建议 `rm -rf node_modules` 节省轻机磁盘；迁移与缓存统一以 `www` 身份运行（或结束前完整 `chown -R www:www storage bootstrap/cache public`），并按需重载 `[ -n "${PHP_FPM_SERVICE:-}" ] && systemctl reload "$PHP_FPM_SERVICE" || true`。
+9. **前端构建、权限与进程**：需要构建前端时先执行 `npm ci --no-audit --no-fund`，另起一行执行 `npm run build`，完成后建议 `rm -rf node_modules` 节省轻机磁盘；迁移与缓存统一以 `www` 身份运行（或结束前完整 `chown -R www:www storage bootstrap/cache public`），并按需重载 `[ -n "${PHP_FPM_SERVICE:-}" ] && systemctl reload "$PHP_FPM_SERVICE" || true`。
 10. **Cron 与 Supervisor 清理**：`/etc/cron.d/` 文件名**严禁含 `.`**（统一把点号替换为 `_` 或 `-`，如 `/etc/cron.d/<slug>-${DOMAIN//./_}`）；`update.sh` 仅在 cron 文件缺失时补齐，不覆盖运维调整；`delete.sh` 只清本站附属资源（目录和数据库由宝塔 API 删除）。若配了 Supervisor，`delete.sh` 须先 `signal KILL` + 删 conf + `$SUPERVISORCTL reread` + `$SUPERVISORCTL update`，**之后**再删 `/www/wwwlogs/supervisor/${DOMAIN}-*.log*`。
 
 ---
@@ -109,10 +109,11 @@ description: 将新建或已有的 Laravel 业务站接入 ~/novacode/webdeploy 
 # 1. 核对 Docker 上下文（确认为活跃引擎）
 docker context show
 
-# 2. Bash 语法检查（逐个检查新建或改动过的脚本）
-bash -n deploy-scripts/<slug>/create.sh deploy-scripts/<slug>/update.sh deploy-scripts/<slug>/delete.sh
-# 若改动了 external-site/delete.sh 一并检查
-bash -n deploy-scripts/external-site/delete.sh
+# 2. 将 homeguide 替换为本次实际绑定的脚本目录。bash -n 每次只检查一个文件。
+set scripts_dir homeguide
+for script in deploy-scripts/$scripts_dir/{create,update,delete}.sh deploy-scripts/external-site/delete.sh
+    bash -n "$script"; or exit 1
+end
 
 # 3. PHPUnit 全量脚本守卫与 Seeder 测试（涉及建站预设时追加 tests/Feature/SitePresetsTest.php）
 docker compose exec -T -u sail laravel.test vendor/bin/phpunit \
