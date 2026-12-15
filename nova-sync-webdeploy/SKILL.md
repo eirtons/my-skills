@@ -1,5 +1,5 @@
 ---
-name: nova-webdeploy
+name: nova-sync-webdeploy
 description: 将新建或已有的 Laravel 业务站接入 ~/novacode/webdeploy 部署平台，或更新平台项目部署脚本与 ProjectSeeder：自动探测源项目特征、按需复用 laravel-general 或新建项目专属脚本目录、补齐联动清理与守卫测试并在容器内验收。Use when 用户要求「接入 webdeploy」「新增部署脚本」「加到 ProjectSeeder」「把新站加到 webdeploy」「更新 webdeploy 部署脚本」。Do not use for 业务站点日常开发（用 nova-laravel-starter）、webdeploy 平台自身业务功能开发、操作主机或执行具体域名上线。
 ---
 
