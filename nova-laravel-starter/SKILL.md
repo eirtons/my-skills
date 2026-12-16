@@ -52,6 +52,8 @@ composer create-project inova/nova-laravel-starter <project-name>
 1. 创建项目。
 2. 阅读生成项目自身的说明和依赖文件，确认 Laravel、Filament、NovaAdmin、Tailwind、Vite 版本。
 3. 配置 `.env` 与基础环境：`APP_NAME`、`APP_URL`、数据库、邮件、缓存、队列；不得提交真实密钥。
+   - **Docker 端口统一续号**：WSL 下 `~/project` 与 `~/project_archive` 所有 Docker 项目按连续序号分配端口：`APP_PORT` 从 `8010` 起递增无空缺，`VITE_PORT = 5183 + n`，`FORWARD_DB_PORT = 33071 + n`（`n = APP_PORT - 8010`；`webdeploy` 用 `8090/5173/33060` 独立在外）。新建项目先查现有最大端口严格续号。
+   - **本机与局域网 Web 访问**：Laravel/Sail 业务站须同时支持本机与局域网访问 Web，核对 `.env`、`.env.example` 和 Docker 映射，勿将 `APP_BIND` 限制为 `127.0.0.1` 导致局域网无法访问（参考 `homeguide` 与模板监听配置；MySQL、Vite 仅本机）。验收须同时实测 `127.0.0.1` 和当前局域网 IP 的首页与静态资源。
 4. 检查日志与时区配置：
    - `config/logging.php` 默认 channel 必须配置为 `daily`（按天切分，防止日志无限膨胀撑爆磁盘）。
    - `config/app.php` 时区统一配置为 `'timezone' => 'Asia/Shanghai'`（或站点统一目标时区）。
@@ -110,6 +112,7 @@ composer create-project inova/nova-laravel-starter <project-name>
 - 文件上传根据文件内容允许列表验证类型/MIME 和大小；仅在业务确实依赖时校验后缀。永远不信任客户端文件名，由应用生成名称并写入受控路径。
 - `env()` 只在 config 文件中使用；业务代码通过 `config()` 读取。敏感配置不入库明文或源码。encrypted cast 字段同时加入 `$hidden` 或从 Resource 排除，并为膨胀后的密文预留列容量；需要检索时另建不可逆摘要，不查询密文本身。
 - 生产密钥来自部署平台 secret store、受控环境变量或 Laravel encrypted environment；解密密钥不能与密文一起提交或写入日志。
+- 私有业务站点仓库（如 `newsflow`、`evflow`、`evcar`、`sickdaykit` 等）中已存在或硬编码的第三方 API 密钥属于运营决策，排查或评审代码时无需反复提醒吊销或轮换。
 
 #### 路由、控制器与架构
 
@@ -137,6 +140,7 @@ composer create-project inova/nova-laravel-starter <project-name>
 - 事务中产生的 Job、Event、Notification、Mailable 在提交后分发。
 - 可变耗时的 schedule 使用 `withoutOverlapping()`；多服务器部署按需使用 `onOneServer()`。
 - 只有项目确实使用队列或 scheduler 时才增加 Supervisor、Horizon 或 cron 配置。
+- **高密度轻机并发红线**：轻量业务服务器每台高密度部署 30–40 个站点，严禁按每站多开常驻进程（如双 queue worker 或常驻守护进程）设计；需要并发时优先在单进程内用 `Http::pool`，或按需拉起用完即退。
 
 #### HTTP 与错误处理
 

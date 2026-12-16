@@ -28,6 +28,10 @@ description: 英文内容站 AI 文章改写、事实卡生成、修订提示词
 
 **选型红线**：YMYL 站、或需要严控数字准确率与原创度的站点一律选**模式 B**；选**模式 A** 时严禁裸奔上线，必须配齐全套独立性约束、原创度门禁与 Reviser 闭环。
 
+**时效与网关约定**：
+- **防 Replicated Content 红线**：优先一手信源并结合代码计算的数据对比块；新 RSS 改写站只发布近 7 天事件，**严禁倒填历史发布日期**。
+- **统一 AI 改写网关**：站点 AI 改写统一走自建 Magpie 网关 `https://magpie.h5devops.top`（路由组 `rewrite-default`，部署在 `webdeploy:/www/docker/magpie`，本地源码 `~/novacode/magpie-deploy`），旧网关 `aigw` 已停用。换网关迁移文件须写死目标值（更新脚本先 `migrate` 后 `optimize:clear`），`.env.example` 不要显式覆盖网关变量。
+
 ---
 
 ## 二、提示词四块积木与 Prompt Cache 铁律
