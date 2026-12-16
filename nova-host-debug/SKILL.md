@@ -23,14 +23,14 @@ description: 经由 webdeploy 部署平台（h5devops.top）排查其纳管的 1
 
 线上 `webdeploy` 目录为 `/www/wwwroot/h5devops.top`。
 
-- **WSL 环境**（默认经 Windows `ssh.exe`）：
+- **WSL 环境**（默认经 Windows `ssh.exe`，务必用单行命令并附加 `< /dev/null`，避免跨 WSL/Windows 管道挂起）：
   ```bash
-  cd /mnt/c && ssh.exe -n -o BatchMode=yes -o IdentityAgent=none -o ConnectTimeout=8 webdeploy '<远端命令>'
+  cd /mnt/c && timeout 90 ssh.exe -n -o BatchMode=yes -o IdentityAgent=none -o ConnectTimeout=8 webdeploy '<单行远端命令>' < /dev/null
   ```
   > 若 `webdeploy` 走 1Password SSH Agent 导致 `-o IdentityAgent=none` 认证失败，去掉 `-o IdentityAgent=none` 重试；仍失败时如实报告连接阻碍。
 - **macOS / 原生 Linux**：
   ```bash
-  ssh -n -o BatchMode=yes -o ConnectTimeout=8 webdeploy '<远端命令>'
+  timeout 90 ssh -n -o BatchMode=yes -o ConnectTimeout=8 webdeploy '<单行远端命令>' < /dev/null
   ```
 
 > **前置检查**：若线上返回 `Command "ops:debug" is not defined`，说明 `webdeploy` 尚未部署该命令——立即停止并提示用户先将 `~/novacode/webdeploy` 的更新部署上线，禁止擅自在线上执行 `git pull` 或 `update.sh`。
@@ -59,8 +59,8 @@ cd /www/wwwroot/h5devops.top && php artisan ops:debug --server=us-01 --json
 
 ```bash
 B64=$(printf '%s' "df -h; free -m; tail -n 80 '/www/wwwroot/example.com/storage/logs/laravel.log' 2>&1" | base64 -w 0)
-cd /mnt/c && ssh.exe -n -o BatchMode=yes -o IdentityAgent=none -o ConnectTimeout=8 webdeploy \
-  "cd /www/wwwroot/h5devops.top && php artisan ops:debug --domain=example.com --cmd-b64='$B64' --timeout=60"
+cd /mnt/c && timeout 90 ssh.exe -n -o BatchMode=yes -o IdentityAgent=none -o ConnectTimeout=8 webdeploy \
+  "cd /www/wwwroot/h5devops.top && php artisan ops:debug --domain=example.com --cmd-b64='$B64' --timeout=60" < /dev/null
 ```
 
 - 简单无引号单命令可直接 `--cmd='uptime; df -h'`。
