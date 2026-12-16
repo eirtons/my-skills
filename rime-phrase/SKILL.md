@@ -9,6 +9,7 @@ description: 管理 Rime 输入法（Windows 小狼毫 Weasel / macOS 鼠须管 
 
 ## 默认规则
 
+- **必须重新部署才能生效（强制）**：Rime 不会自动热加载 `custom_phrase.txt` 的改动。任何新增、修改或删除词条后，**必须立即执行输入法重新部署**（小狼毫 `WeaselDeployer.exe /deploy` / 鼠须管 `Squirrel --reload`）并核对部署完成；严禁只改文件不部署就回复完成。若自动部署失败，必须如实报告并提示用户在系统托盘右键输入法图标手动点击「重新部署」。
 - **不创建备份文件**：直接编辑目标短语文件，不在目录中新建 `.bak` 备份，也不擅自删除已有历史备份。
 - **原样保留词条文本**：严格保留用户指定的大小写、空格和符号（如 `magpie`、`Magpie`、`AGENTS.md`），不擅自改写。
 - **Tab 分隔与编码规范**：
@@ -16,7 +17,6 @@ description: 管理 Rime 输入法（Windows 小狼毫 Weasel / macOS 鼠须管 
   - 数据必须写在 `# 此行之后不能写注释` 之后，数据区禁写注释。
   - 格式为 `词汇<Tab>编码` 或 `词汇<Tab>编码<Tab>权重`（权重越高越靠前，缺省按 `initial_quality: 99` 置顶）。
 - **明确指令即授权**：明确的新增、修改或删除请求直接执行，不额外问“是否继续”。遇到同编码冲突、批量删除或意图不清时，再用交互提问确认。
-- **修改后必须重新部署并实测**：不可只改文件不部署。
 
 ## 流程
 
@@ -62,7 +62,9 @@ reg.exe query "HKLM\SOFTWARE\WOW6432Node\Rime\Weasel" /v WeaselRoot 2>/dev/null 
 - 使用精确替换或追加写入目标文件，确保列分隔符为真实 Tab（`\t`）而非空格。
 - 写后快速校验末尾或变更行的字节表示（确认 `\t` 和换行符正常、无多余空字符）。
 
-### 4. 重新部署输入法
+### 4. 重新部署输入法（必须执行）
+
+> **重要**：新增、修改或删除短语后，**必须重新部署小狼毫/鼠须管才会生效**，禁止跳过此步。
 
 #### Windows / WSL
 
@@ -72,16 +74,20 @@ reg.exe query "HKLM\SOFTWARE\WOW6432Node\Rime\Weasel" /v WeaselRoot 2>/dev/null 
 "<WeaselRoot_WSL>/WeaselDeployer.exe" /deploy < /dev/null
 ```
 
-检查三项信号：
+检查三项信号确认部署成功：
 1. 退出码为 `0`。
 2. `<RimeUserDir>/user.yaml` 中 `last_build_time` 已更新。
 3. `%TEMP%\rime.weasel\` 下最新 `WARNING`/`ERROR` 日志无针对 `custom_phrase` 的报错。
+
+若命令行部署失败，不可假称已生效，必须提示用户右键 Windows 托盘小狼毫图标点击「重新部署」。
 
 #### macOS
 
 ```bash
 "/Library/Input Methods/Squirrel.app/Contents/MacOS/Squirrel" --reload
 ```
+
+若重载失败，提示用户点击菜单栏鼠须管图标选择「重新部署」。
 
 ### 5. 实测验证
 
@@ -116,5 +122,5 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\ver
 
 简短汇报：
 1. 变更的文件路径与具体增删改内容（注明编码与词条）。
-2. 重新部署状态。
+2. 重新部署结果（明确确认已重新部署生效；如失败则说明原因并提示手动重新部署）。
 3. 实测结果（列出模拟输入编码后的实际候选排名）。
