@@ -20,6 +20,8 @@
 | 标题长度异常 | `title` 字符数 | `20–110` | 是 | 提示词要求 `50–70` |
 | 套话最大命中数 | `filler_max_hits` | `3` | 是 | ≥ 3 处触发 Reviser，重点清理集中式套话 |
 | 空泛段落占比（新闻） | `vague_paragraph_share` | `0.30` (30%) | 是 | ≥40 词段落中无数字、无专名且无归因的比例 |
+| 骨架 H2 原文照抄 | `template_h2` | `0` | 是 | 将 `structures` 模板标题小写归一化集合与正文 `<h2>` 精确比对，命中即要求按真实实体重写 |
+| 单源专题衍生上限 | `max_per_source` | 同栏 `≤ 2` / 全站 `≤ 4` | 规划前拦截 | 统计 `pending + queued + published` 中单条 `reference_url` 出现次数，超限即移出候选池防同源灌水 |
 | 结构底线 | 缺 `<h2>` / 缺合规来源 / 幻觉 `[[DATA:n]]` | — | 否（硬拒） | 包含 `<h1>`、H3 在 H2 前、漏 `[[DATA:n]]`、科普缺表/示例属**可修** |
 
 **不可少的两项前置豁免**：
@@ -142,8 +144,9 @@ $refusalMarkers = [
 - 扫描正文前先剔除 `<aside class="example">…</aside>`；
 - 先剔除专有编号术语（如 `401(k)`、`529 plans`、`8-K`、`10-K`、`S&P 500`、`Form \d+`、`Section \d+`、`Q[1-4]`、`24/7`、序数词 `1st/2nd` 及各行业型号代号）；
 - 从事实卡文本提取允许数字前，先剔除 `YYYY-MM-DD` 与 `Oct 19, 2023` 这类完整日期，防止日期日号 `19` 误放行正文里的虚假百分比 `19%`；
+- 通用数字正则不要把弯/直单引号 `’'` 放进尾随单位字符集（分钟数 `89'` 应由独立分支匹配），防止年份所有格（`2027’s`、`2026's`）被误抓为 `2027’` 触发误报；
 - 数据块数值列允许两数之差（如 `4.2% - 4.1% = 0.1` 个百分点），但必须跳过首列日期与 `As of` 列；
-- 匹配容差：`max(0.051, abs($allowed) * 0.01)`，允许合理四舍五入与单位换算（如 `0.25%` ↔ `25 bps`、`1.5 billion` ↔ `$1,500 million`）。
+- 匹配容差：`max(0.051, abs($allowed) * 0.01)`，允许合理四舍五入与单位换算（如 `0.25%` ↔ `25 bps`、`1.5 billion` ↔ `$1,500 million`、`€30m` ↔ `€30 million`）。
 
 ---
 
@@ -161,9 +164,12 @@ $refusalMarkers = [
 | `dek`（导语长度异常） | `The dek has {len} characters; rewrite it to 120–145 characters (must stay within {min}–{max}).` |
 | `data_block`（漏占位符） | `Insert the placeholder [[DATA:{n}]] on its own line where that table belongs and discuss what it shows.` |
 | `structure`（科普缺元素） | `Add either a concise HTML comparison <table> (with <thead> and <tbody> using only verified facts) or a clearly labelled <aside class="example">…</aside> worked example without shrinking the prose.` |
-| `leak`（提示词泄露） | `Remove every mention of a fact sheet, provided/supplied data, inputs or instructions; write strictly as a publication.` |
-| `filler`（套话超标） | `Delete filler and defensive hedging phrases (for example "that distinction matters", "does not, by itself", "it remains to be seen", "in conclusion").` |
+| `leak`（提示词泄露） | `Remove boilerplate/forbidden phrasing ("{matched}"), invented interviews, links, and placeholders; write strictly as a publication.` |
+| `template_h2`（骨架照抄） | `Do not copy template <h2> heading "{heading}" verbatim; rewrite every <h2> for the actual entities or topic in evidence.` |
+| `filler`（套话超标） | `Remove AI cliché or hedging phrasing ("{matched}") and replace with direct factual reporting.` |
 | `filler`（自我引用内链） | `Remove sentences about {site} itself ("{site} has explained…", "{site}'s guide to…"). Keep the link, but place it inside a sentence that states a fact.` |
+
+**Reviser 字数接受护栏**：接受修订稿的条件应写为 `new_words >= max(min_words, floor(old_words * 0.90))`（不要硬写 `>= old_words`），避免 Reviser 为删除违禁短语或未核实数字略微缩减 3–15 词就被整份丢弃。
 
 ---
 
@@ -181,6 +187,6 @@ $refusalMarkers = [
    - `insufficient_facts` 突增 → 排查抽取 prompt 的 `topic` 过滤是否过严，或参考页与选题是否不匹配；
    - 泄露类拒稿突增 → 排查 `PROMPT_LEAK` 是否误杀行业常规词；
    - 重合类拒稿占主流 → 排查 `FactExtractor` 摘要是否仍抄了原文句式，或 `exempt_phrases` 是否缺领域专名。
-5. **跨文复读与配图审计**：
-   - 抽检共用同一参考 URL 的多篇文章，确认未复读属于其他子主题的规则段落；
-   - 配图复用率升高时检查外链/图库翻页深度与关键词相关性，**图说 (`caption`) 使用主标签名而非文章标题**（防止图被复用时图说张冠李戴）。
+5. **同源复读与配图审计**：
+   - 按 `section + 排序后的 reference_urls` 分组统计，确认无单组超过 **2 篇** 的“一鱼多吃”灌水；同时抽检共用参考页文章未复读属于其他子主题的规则段落；
+   - 自动配图额外检查 4 项：(1) 中心 70% 区域采样平均亮度 `< 22` 或暗像素 `≥ 80%` 的纯黑夜空帧一律拒收；(2) 并发拉图对 `source_url` 加 60s 原子下载锁、本地 LRU 回退加 90s 原子占位锁；(3) 屏蔽合成/AI 图正则须同时校验 `tags + URL + 作者名`（拦截 `ai-generated`、`digitalartist`、`phone/smartphone`、`fantasy/flame` 等）；(4) **图说 (`caption`) 使用主标签名或中性场景词而非文章标题**（防止图被复用时图说张冠李戴）。
