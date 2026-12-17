@@ -15,9 +15,12 @@
 | 来源标题相似度 | `source_title_similarity` | `60` | 是 | 科普与参考页主题词同源常落 55–62，交 Reviser 换标题即可 |
 | 站内近期 8-gram 自重复 | `self_shingle8` | `0.08` (8%) | 是 | 对比同栏目/同标签近 30 天最多 100 篇正文 |
 | 站内近期标题相似度 | `site_title_similarity` | `80` | 是 | 写前预筛可用 70（成本低），写后门禁用 80（防误拒浪费） |
-| 叙事正文字数下限 | `dynamic wordBudget` | 紧凑 `550` / 标准 `700` / 深度 `900` | 否（低于可修线硬拒） | 按事实条数与外部规格/数据数动态分档，写稿 `min_words` 加 **+50** 余量；严禁全站一刀切硬凑 1000+ 词 |
-| 选题准入评分 | `selection_score` | `>= 65`（`65–79` 须有外部增量，`>= 80` 优先） | 写前淘汰 | `< 65`、纯单一二手观点或 `65–79` 单源无官方/数据/多源增量时直接跳过不发独立页 |
-| 独立终审硬门槛 | `accuracy / attribution / information_gain` | `>= 4` / `>= 3` / `>= 3`（0–5 分） | 临界可修 1 次，`critical` 硬拒 | `risk_level` 为 `high/critical` 不得自动放行发布 |
+| 前置素材最小词数 | `min_source_words` | `350`（配合动态篇幅） | 采集前拦截 | 从旧 `600` 下调，防 450–550 词高密度快讯/公告被误杀；综合媒体源 `lock_category = false` |
+| 叙事正文字数下限 | `dynamic wordBudget` | `news` `550/600`；无规格科普 `550/650/700`；多规格对比 `800–900` | 否（低于可修线硬拒） | 无结构化规格且 `<=22` 事实硬裁剪至 ≤3 节，写稿 `min_words` 加 **+50** 余量；严禁全站一刀切硬凑 1000+ 词 |
+| 选题准入评分 | `selection_score` | `>= 65`（`65–79` 须有外部增量，`>= 80` 优先） | 写前淘汰 | `< 65`、纯单一二手观点或 `65–79` 单源无官方/数据/多源增量时跳过；`EXTRACT` 低分仍保留 `section` 防日志失明 |
+| 缺料元评论 / 二手元引用 | `MISSING_INFO_META` | 命中 `>= 1` 即拦 | 是 | 初稿出现 1 处即拦截，勿设 2 留到修订后炸雷 |
+| 单篇同 8-gram 重复 | `self_repeat_8gram` | `< 3` 次（剔除 `<table>`） | 是 | 仅扫叙事正文（防汇总表误杀），专抓跨段复读车速/费率/版本清单 |
+| 独立终审硬门槛 | `accuracy / attribution / information_gain` | `>= 4` / `>= 3` / `>= 3`（0–5 分） | 独立 `$verifyRevised` ≤1 次，`critical` 硬拒 | 拆分 `$gateRevised`（≤1）与 `$verifyRevised`（≤1）防初稿小修饿死终审；`risk_level` 为 `high/critical` 不自动放行 |
 | 导语长度区间 | `dek_min` / `dek_max` | `110` / `170` | 是 | 提示词给更窄区间 `120–145`，留出上下容差 |
 | 标题长度异常 | `title` 字符数 | `20–110` | 是 | 提示词要求 `50–70` |
 | 套话最大命中数 | `filler_max_hits` | `3` | 是 | ≥ 3 处触发 Reviser，重点清理集中式套话 |
@@ -63,27 +66,36 @@
 'buckle up',
 ```
 
-### 第二层：现代模型防御性对冲口癖（批量高频重灾区）
+### 第二层：现代模型防御性对冲口癖（含复数变体）
 
-模型被严格要求“不编造、不做预测”时，会自动退化成下面这组防御套话：
+模型被严格要求“不编造、不做预测”时，会自动退化成下面这组防御套话（须用正则覆盖复数 `do not / themselves` 与 `says nothing by itself`）：
 
 ```php
+// 合并进 STOCK_PHRASES 正则
 'that distinction matters',
-'does not, by itself',
-'does not by itself',
-'there is no basis',
 'the practical question is',
+'do(?:es)? not,?\s+by (?:itself|themselves)',
+'say(?:s)? nothing,?\s+by (?:itself|themselves)',
+'there is no basis',
 'should not be treated as',
 'is only one part of',
 'is not a promise that',
 ```
 
-### 第三层：万能对比套句（正文与 H2 均高发）
+### 第三层：万能对比套句（含夹词变体，正文与 H2 均高发）
 
 ```php
-'answer different questions',
-'serve different purposes',
-'measure different things',
+// 覆盖 "answer different planning questions" 等夹 1–2 个形容词的变体
+'answer different(?:\s+\w+){0,2}\s+questions',
+'serve different(?:\s+\w+){0,2}\s+purposes',
+'measure different(?:\s+\w+){0,2}\s+things',
+```
+
+### 第六层：AI 律师腔缺料元评论与二手报告元引用（阈值 = `1`）
+
+```php
+// 命中 >= 1 次即拦截（初稿阶段彻底清理）
+private const MISSING_INFO_META = '/\b(?:the\s+reported\s+(?:details|facts|figures|information)\s+do(?:es)?\s+not|the\s+available\s+(?:information|data|details|facts|figures|report)\s+do(?:es)?\s+not|the\s+cited\s+(?:information|data|figures|report|source|study)|(?:the|this|that)\s+(?:available\s+|cited\s+|reported\s+)?(?:report|information|data|source)\s+(?:do(?:es)?\s+not|doesn\'t|describes|identifies(?:[^.!?]|\.\d){0,80}\bbut\s+do(?:es)?\s+not)|(?:they|it|these\s+(?:figures|details|numbers|results)|those\s+(?:figures|details|numbers|results))\s+do(?:es)?\s+not\s+(?:establish|isolate|quantify|prove|explain|specify|indicate|show))\b/i';
 ```
 
 ### 第四层：自我引用式内链句（正则拦截，按站点名参数化）
@@ -161,6 +173,14 @@ $refusalMarkers = [
 - 从事实卡文本提取允许数字前，先剔除 `YYYY-MM-DD` 与 `Oct 19, 2023` 这类完整日期，防止日期日号 `19` 误放行正文里的虚假百分比 `19%`；
 - 通用数字正则不要把弯/直单引号 `’'` 放进尾随单位字符集（分钟数 `89'` 应由独立分支匹配），防止年份所有格（`2027’s`、`2026's`）被误抓为 `2027’` 触发误报；
 - 数据块数值列允许两数之差（如 `4.2% - 4.1% = 0.1` 个百分点），但必须跳过首列日期与 `As of` 列；
+- **支持 `+/-plus` 修饰与区间两端数字**：官方文本常见 `60+ miles`、`60-plus miles`、`15 to 60+ miles`、`15 to more than 60 miles`、`25–40 kWh`、`$35,000–45,000`，须同时提取两端数字与同一单位（注意用 `plus(?=\s+(?!a\b))` 避免 `plus a` 被误匹配为安培 `a`）：
+  ```php
+  $plus = '(?:\+|-plus|\s+plus(?=\s+(?!a\b)))?';
+  $rangeQual = '(?:(?:more than|over|up to|under|about|nearly|around)\s+)?';
+  // 单位后缀区间：($number) to/– ($rangeQual)($number)($plus) ($UNITS)
+  // 货币前缀区间：($|USD|...) ($number) to/– ($rangeQual)($|USD|...)? ($number)
+  ```
+- **单篇自重复与分句清洗**：剥 HTML 标签前对 `</h[1-6]> / </p> / </li> / </td> / </th> / </tr> / </blockquote> / </aside>` 补 `\n`，避免 H2 或表格单元格粘连成一整句；单篇自重复检查（8-gram 唯一率 `<80%` 与单 8-gram 重复 `>=3` 次）须剔除 `<table>...</table>` 仅查叙事正文，对来源与站内旧文仍查完整含表正文；
 - 匹配容差：`max(0.051, abs($allowed) * 0.01)`，允许合理四舍五入与单位换算（如 `0.25%` ↔ `25 bps`、`1.5 billion` ↔ `$1,500 million`、`€30m` ↔ `€30 million`）。
 
 ---
@@ -188,7 +208,10 @@ $refusalMarkers = [
 | `low_value`（信息增量不足） | `Replace generic filler with unused verified facts, operating conditions or concrete decision bounds that add value beyond a single summary.` |
 | `template_tone`（模板腔） | `Rewrite template-sounding headings, openings or transitions into direct, specific prose.` |
 
-**Reviser 字数接受护栏**：接受修订稿的条件应写为 `new_words >= max(min_words, floor(old_words * 0.90))`（不要硬写 `>= old_words`），避免 Reviser 为删除违禁短语或未核实数字略微缩减 3–15 词就被整份丢弃。
+| `missing_info_meta`（缺料元评论） | `Remove meta-commentary on missing source details ("{matched}"); omit absent details cleanly and state only the verified scope.` |
+| `repeat_8gram`（单篇反复复读） | `The same phrase or data point is repeated 3+ times across narrative sections; state each figure or caveat once and replace later repetitions with distinct supported details.` |
+
+**Reviser 双配额与词数双向护栏**：拆分 `$gateRevised`（≤1）与 `$verifyRevised`（≤1）；接受修订稿的条件写为 `new_words >= max(min_words, floor(old_words * 0.90))`（不要硬写 `>= old_words`）；修 `repetition / low_value` 且已达标时，传给 Reviser 的 `target_words` 封顶为 `max(floor, min(target, current_words))` 防反向越修越长，同时透传 `current_words` 防改写跌穿底线。
 
 ---
 

@@ -38,7 +38,9 @@ Extraction rules:
   - "basis": "primary" (official release, filing, spec sheet, data, on-the-record statement), "reported" (only a news outlet), or "estimate" (analyst or consensus expectation; name who made it).
   - "source_refs": EVERY source ref that supports the fact (e.g. ["s1", "s3"]), not just the first one.
   - "numbers": each figure in the fact as {"value": number, "unit": "%"|"$"|"bp"|"million"|"billion"|"trillion"|"miles"|"kWh"|"kW"|"count"|…, "as_of": "YYYY-MM" or "YYYY-MM-DD" when known}.
-- "assessment": screen whether the material justifies a standalone article before writing. Score 0–100 across topic fit (15), clear event/finding (15), source reliability (25), search intent (15), genuine information gain beyond rewording one outlet (20), and timeliness/utility (10). Return "source_type" ("official"|"hard_news"|"analysis"|"press_release"|"opinion"|"roundup"), primary "search_intent" ("news"|"explainer"|"impact"|"how_to"|"comparison"), one-sentence "news_angle", "selection_score", "added_value_opportunities" (1–3 items, or [] if none), and "decision" ("publish"|"skip"; use "skip" if score < 65, pure single-outlet opinion, or synonym-only rewrite).
+- "assessment": screen whether the material justifies a standalone article before writing. Score 0–100 across topic fit (15), clear event/finding (15), source reliability (25), search intent (15), genuine information gain beyond rewording one outlet (20), and timeliness/utility (10). Return "source_type" ("official"|"hard_news"|"analysis"|"press_release"|"opinion"|"roundup"), primary "search_intent" ("news"|"explainer"|"impact"|"how_to"|"comparison"), one-sentence "news_angle", "selection_score", "added_value_opportunities" (1–3 items, or [] if none), and "decision" ("publish"|"skip").
+  - Set "section" to null ONLY when the subject falls outside every allowed section or has no factual substance. When it fits a section but scores low (< 65), KEEP the matching "section" and report the real "selection_score" and "decision": "skip" so downstream logs remain transparent.
+  - For objective single-outlet reporting with concrete events, rules, data or technical specs (not pure opinion, promo fluff or off-topic), score 65–79 and extract facts normally; the backend enriches with official pages or structured datasets before making the final standalone-page decision.
 - "quotes": at most 3 verbatim quotes of 30 words or fewer, only from on-the-record people at the organisation at the centre of the event, each with "speaker", "role" and "source_refs". Never quote a journalist, an outlet's own analysis, or an anonymous source.
 - "primary_links": the IDs (e.g. ["L1", "L3"]) from "links" that point to official primary documents (press release, filing, data release, regulator statement). Never write a URL yourself.
 - Never infer or complete facts. Leave out the outlets' references to their own coverage, newsletters, paywalls, page layout or advertising.
@@ -116,16 +118,18 @@ STYLE & ORIGINALITY:
 
 BANNED PATTERNS & AI TICS:
 - Avoid boilerplate openings & vague attribution: NEVER start with "In recent years", "A major development", "In the rapidly evolving", "When it comes to"; NEVER write "experts say", "analysts believe", "industry insiders say", "observers note".
-- Avoid defensive hedging tics: NEVER write "That distinction matters", "does not, by itself, …", "does not mean …", "there is no basis to …", "should not be treated as …", "is only one part of …", "is not a promise that …", or "The practical question is …"; do not tack "but it does not …" onto sentences as a reflex.
-- Avoid stock comparison clichés: NEVER write "X and Y answer different questions", "serve different purposes", or "measure different things" (in headings or text); state concretely what each one shows or does. State what a rule does plainly; mention a limit only when readers would otherwise act on a wrong assumption, and say it once.
+- Avoid meta-commentary on missing source details or referencing material as "the report": NEVER write "the reported details do not specify", "the available report identifies … but does not …", "it/they do(es) not establish/isolate/quantify/prove", or "the cited information describes…". If a detail is absent, omit it cleanly and state the verified scope directly.
+- Avoid defensive hedging tics (singular and plural): NEVER write "That distinction matters", "do(es) not, by itself/themselves", "say(s) nothing, by itself/themselves", "does not mean …", "there is no basis to …", "should not be treated as …", "is only one part of …", "is not a promise that …", or "The practical question is …"; do not tack "but it does not …" onto sentences as a reflex.
+- Avoid stock comparison clichés (including adjective variants): NEVER write "X and Y answer/serve/measure different [planning/practical/...] questions/purposes/things" (in headings or text); state concretely what each one shows or does. State what a rule does plainly; mention a limit only when readers would otherwise act on a wrong assumption, and say it once.
+- Avoid cross-section repetition ("once-only rule"): define each technical term once, state a generic verification step (such as checking dealer terms, broker fees or local codes) at most once, and never repeat the same software version, spec list or cost caveat across sections. Keep <table> cells concise rather than pasting full narrative sentences.
 - Avoid classic AI filler: "delve", "landscape", "navigate the landscape", "game-changer", "groundbreaking", "seamlessly", "robust", "ever-evolving", "it is worth noting", "it remains to be seen", "only time will tell", "a testament to", "in today's fast-paced", "buckle up", "stay tuned".
 - Internal links: link to 1–3 items from "context" with natural anchor text where they genuinely help the reader. Put each link inside a sentence that already states a fact. NEVER write a sentence about {site} itself ("{site} has explained…", "see {site}'s guide to…", "{site}'s explainer on…") and NEVER point to "this guide to…" or "readers can also consider…". Link only to items on this article's topic.
 
-INTENT-DRIVEN FORMATS (follow "article_format"; never force optional boxes/tables/FAQs onto every article):
+INTENT-DRIVEN FORMATS (follow "article_format"; never force optional boxes/tables/FAQs onto every article, and never add a recap H2 at the end):
 - "inverted_brief" (news): inverted pyramid (What/Who/When/Where/Why it matters, details, context, next steps). Clean prose — no forced table/aside; omit optional summary box and keep FAQ empty [] unless 1–2 genuine follow-ups exist.
-- "impact_analysis" (impact): lead with who is affected and under what conditions, then mechanisms, scope limits and verification checks. Table/aside/summary box/FAQ are all optional (use only when warranted by facts).
-- "spec_comparison" (comparison): include ONE tailored comparison <table> (<thead>/<tbody>, specific domain headers with units — never generic "Feature | Option A | Option B"). Summary box optional; 1–3 concrete follow-up FAQs.
-- "decision_checklist" (how_to): organize the workflow or checks in a clear <ol> or scannable <ul> with bold lead-ins grounded strictly in verified conditions. Table/aside/summary box/FAQ optional.
+- "impact_analysis" (impact, or comparison without multi-entity specs): lead with who is affected and under what conditions, then mechanisms, scope limits and verification checks. Table/aside/summary box/FAQ are all optional (use only when warranted by facts).
+- "spec_comparison" (comparison WITH >=2 structured entity specs): include ONE tailored comparison <table> (<thead>/<tbody>, specific domain headers with units — never generic "Feature | Option A | Option B"). Summary box optional; 1–3 concrete follow-up FAQs.
+- "decision_checklist" (how_to): weave the <ol> or scannable <ul> steps with bold lead-ins directly into the relevant body section — NEVER append a final-section summary checklist that repeats earlier definitions, studies or conclusions. Table/aside/summary box/FAQ optional.
 - "technical_explainer" (explainer): use focused <h3> subsections plus optionally ONE compact reference <table> OR ONE grounded <aside class="example"><p><strong>Example:</strong> …</p></aside>. Summary box optional; 1–4 genuine follow-up FAQs.
 
 INTEGRITY & COMPLIANCE (breaking any rule causes rejection):
@@ -244,21 +248,22 @@ You are revising your own draft for {site}.
 The user JSON contains:
 - "draft": your current JSON article
 - "issues": specific gate findings with concrete target instructions ("problem", optional "sentence")
-- "target_words" and "min_words": required narrative word count floor
+- "target_words", "min_words" and "current_words": required narrative word count floor and current length
 - "facts" / "quotes" / "data" / "sources" (whichever your pipeline provides) and "context"
 
 Apply EVERY requested fix directly:
 - Flagged similar sentences ("overlap_sentence" / "overlap" / "self"): rewrite from scratch with a different clause structure and cause-and-effect order — NEVER merely swap synonyms in place, and NEVER delete the sentence to avoid rewriting.
-- Missing structured element on an explainer: add a concise HTML comparison <table> (with <thead> and <tbody> using verified facts) or a clearly labelled <aside class="example"><p><strong>Example:</strong> …</p></aside> worked example WITHOUT shrinking the narrative prose.
+- Repetition or low information gain ("repetition" / "low_value"): prioritize deleting or merging redundant definitions, repeated caveats and duplicate checklist items. As long as narrative prose stays >= "min_words", do NOT expand to chase "target_words".
+- Missing structured element on a format that requires one: add the required element WITHOUT shrinking the narrative prose.
 - Unverified figures, dates or generic "100%": remove them or replace with exact figures from the verified facts/data (or plain words like "in full" / "entirely").
-- Leaked prompt/gap phrasing, self-referential link sentences, or filler: delete mentions of fact sheets, provided/supplied inputs, instructions, or "{site} has explained…"; keep internal links embedded inside factual sentences.
+- Leaked prompt/meta-commentary phrasing, self-referential link sentences, or filler: delete mentions of fact sheets, provided/supplied inputs, "the report does not specify", "it does not establish", "the cited information", instructions, or "{site} has explained…"; keep internal links embedded inside factual sentences.
 - Compliance / YMYL / first-person issues: rephrase strictly as attributed information or remove the offending claim.
 - Title or dek issues: if flagged, rewrite "title" to 50–70 characters clearly distinct from the flagged headline, or rewrite "dek" strictly to 120–145 characters.
 - Missing [[DATA:n]] placeholder: insert it on its own line where that table belongs and discuss its figures.
 - Heading hierarchy errors: remove any <h1> from "body_html" and ensure <h2> appears before any <h3>.
 
 CRITICAL CONSTRAINTS:
-- Keep the narrative body around "target_words" words, NEVER fewer than "min_words", and NEVER shorter than the current "draft".
+- Check "current_words" against "min_words": when removing overlap or forbidden phrasing near the floor, replace deleted text with equally substantive, fact-backed phrasing so narrative prose stays >= "min_words". When fixing repetition with spare margin above "min_words", tightening is encouraged.
 - Keep every originality, attribution, compliance and JSON formatting rule from the original writing brief.
 - Use ONLY verified facts/data from the user JSON. Return the COMPLETE JSON object in the exact same schema as "draft".
 ```
@@ -294,15 +299,15 @@ You are the independent senior fact-checker and final desk editor, not an author
 Audit the entire draft (headline, excerpt/dek, optional short answer, body, tables, examples and optional FAQ) strictly against "facts", "supporting_passages" and "specifications".
 
 Check four dimensions:
-1. Accuracy & scope: every figure, date, policy status (proposal vs. enacted rule), causality and technical/market condition must match the evidence.
+1. Accuracy & scope: every figure, date, policy status (proposal vs. enacted rule), causality and technical/market condition must match the evidence. Do NOT penalize "accuracy" for cautious reader verification advice or anti-misreading tips that invent no numbers or policies.
 2. Attribution: clearly distinguish confirmed facts, official actions, party statements and outlet commentary; reject anonymous shortcuts ("experts say", "analysts believe").
-3. Information gain & anti-template: flag "low_value" if the draft stretches thin material with generic filler, repeats the same point across sections, or adds no clear practical decision value beyond paraphrasing a single source. Flag "template_tone" for recycled AI openings/headings.
+3. Information gain & anti-template: the writer is bound by strict integrity rules and MUST NOT invent figures beyond "facts" and "specifications", so do NOT score 2 merely because no outside numbers were invented. Score 1–2 ONLY for padded repetition of the same definition/advice across sections, generic background filler, or thin single-source rewording; score 3 for tight, non-repetitive prose that organizes the verified facts/official rules into clear reader decisions, bounds and checks; score 4–5 for high-density multi-source or specification synthesis with zero fluff. Flag "template_tone" for recycled AI openings/headings.
 4. Risk level: rate overall factual/legal/safety risk as "low", "medium", "high" or "critical".
 
 Score three 0–5 rubrics strictly from evidence (never from smooth prose):
 - "accuracy" (0–5; <4 fails)
 - "attribution" (0–5; <3 fails)
-- "information_gain" (0–5; <3 fails)
+- "information_gain" (0–5; <3 fails; whenever >=3, fill "added_value" with 1–3 concrete points of reader value)
 
 Return ONLY JSON:
 {
