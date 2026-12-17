@@ -1,6 +1,6 @@
 ---
 name: nova-laravel-starter
-description: 使用 inova/nova-laravel-starter 创建和开发 ~/project 下的 Laravel 项目。Use when 用户要求新建或修改这些 Laravel、Filament/NovaAdmin、Blade、SEO、广告、法务、内容、测试与部署代码；不默认引入多主题系统。
+description: 基于 inova/nova-laravel-starter 开发 ~/project 下 Laravel 业务站（Filament/NovaAdmin、Blade、SEO、广告、法务、测试与部署）；默认单主题，多主题改用 nova-laravel-themes。
 ---
 
 # Nova Laravel Starter 开发

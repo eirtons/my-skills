@@ -1,6 +1,6 @@
 ---
 name: code-polish
-description: 以顶级工程师标准对代码或项目做深度优化与重塑，含五种模式：perf（数量级性能跃迁）、slim（砍脂留骨式代码精简）、bugs（边界条件与逻辑暗坑深挖）、arch（零沉没成本技术方案重审）、all（全案分阶段打磨，默认）。Use when 用户要求“性能提升/提速”、“删冗余/精简一半代码/瘦身”、“找边界条件和逻辑漏洞”、“重新审视技术方案/架构”、“以顶级工程师标准打磨代码或项目”或调用 /code-polish。Do not use for 日常小改动（用默认规则或 ponytail）或只读 PR/Diff 审查（用 ponytail-review）。
+description: 深度代码优化与架构打磨（perf/slim/bugs/arch/all）。用于“性能提升/提速”“砍冗余/精简代码”“查边界漏洞”“重审技术方案/架构”或 /code-polish；日常小改用默认规则/ponytail，只读审查用 ponytail-review。
 argument-hint: "[perf|slim|bugs|arch|all] [目标文件/模块]"
 ---
 

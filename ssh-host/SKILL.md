@@ -1,6 +1,6 @@
 ---
 name: ssh-host
-description: 以 1Password 为唯一服务器资料源，列出、查找、交互选择、新增或更新 SSH 主机，并按需生成本机 SSH 配置、验证连接。用户说“我有哪些服务器”“连接搬瓦工/DMIT那台”“忘了Host名称”“添加SSH主机”或指定核心/独立服务器执行任务时使用。不用于排查 webdeploy（h5devops.top）托管的生产业务机与站点故障（改用 nova-host-debug，免录 1Password 与分发公钥）。兼容 macOS、Windows、WSL；无需用户记别名。
+description: 以 1Password 为唯一数据源管理核心/独立 SSH 主机并生成本机配置。用于“我有哪些服务器”“连接某台机”“添加 SSH 主机”；排查 webdeploy 业务机站点故障改用 nova-host-debug。
 ---
 
 # SSH 主机通讯录

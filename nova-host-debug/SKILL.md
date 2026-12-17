@@ -1,6 +1,6 @@
 ---
 name: nova-host-debug
-description: 经由 webdeploy 部署平台（h5devops.top）排查其纳管的 100+ 台生产业务服务器与站点故障：调用 php artisan ops:debug 按域名、部署单或服务器定位现场并复用 SshService 远程拉取只读日志，免去逐台录入 1Password 与手动分发公钥。Use when 用户反馈「建站失败 / 建站报错 / 部署失败」「线上站点 500 / 打不开 / 白屏 / 报错」「查线上日志 / 排查生产报错」「查某台 webdeploy 业务机」「线上队列 / 定时任务 / 采集停了」或调用 /nova-host-debug。Do not use for 维护 1Password 核心主机通讯录与本地 SSH 配置（用 ssh-host）、把新站接入 webdeploy 部署脚本（用 nova-sync-webdeploy）或本地业务代码开发（用 nova-laravel-starter）。
+description: 经由 webdeploy（h5devops.top）排查纳管的生产业务机与站点故障。用于“建站/部署失败”“线上 500/打不开/白屏”“查线上日志/队列/采集停了”或 /nova-host-debug；维护核心机 1Password/SSH 用 ssh-host，接入部署脚本用 nova-sync-webdeploy。
 ---
 
 # Nova 生产站点与业务机远程排障

@@ -1,6 +1,6 @@
 ---
 name: nova-laravel-themes
-description: Laravel 多主题系统开发。Use ONLY when 用户明确要求多主题、主题切换、换肤、新主题、theme、skin，或当前 Laravel 项目已经存在多主题架构；负责主题基础设施、主题隔离、新主题开发与全主题验证，不处理普通单主题项目。
+description: Laravel 多主题系统开发与全主题验证。仅在用户要求多主题/主题切换/换肤/新主题，或项目已有多主题架构时使用；普通单主题站用 nova-laravel-starter。
 ---
 
 # Laravel 多主题开发

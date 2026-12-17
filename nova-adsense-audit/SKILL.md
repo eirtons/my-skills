@@ -1,6 +1,6 @@
 ---
 name: nova-adsense-audit
-description: 站在 Google AdSense 审核员视角体检 Laravel 网站。检查 thin content / low value、法务五件套、SEO、favicon、日志时区、广告位合规等会导致拒审的问题。上线提审前 / 被拒后定位用。
+description: Google AdSense 审核视角体检 Laravel 站点（薄内容、法务五件套、SEO、广告位与日志时区等）。用于上线提审前自检或拒审排查。
 ---
 
 # AdSense 审核体检 Skill

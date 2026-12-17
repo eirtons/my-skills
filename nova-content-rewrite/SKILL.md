@@ -1,6 +1,6 @@
 ---
 name: nova-content-rewrite
-description: 英文内容站 AI 文章改写、事实卡生成、修订提示词与质量门禁规范。Use when 新建或优化 ~/project 下的文章改写、科普生成、AI 提示词（Prompts）、原创度/数字/套话门禁（PublishGate / OriginalityGate / NumberCheck）、Reviser 修订闭环，或批量写稿后做质量巡检与去模板化。
+description: 英文内容站 AI 改写、事实卡、修订提示词与质量门禁规范。用于 ~/project 下文章改写、Prompts、PublishGate/OriginalityGate/NumberCheck 与质量巡检。
 ---
 
 # Nova Content Rewrite 规范

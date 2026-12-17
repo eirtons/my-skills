@@ -1,6 +1,6 @@
 ---
 name: git-commit
-description: Git commit with auto-generated message. Use when the user says "提交", "commit", "git commit", or "git:commit". Do not use when the user only wants a commit message without committing, or to push, open a PR, rebase, or rewrite history.
+description: 自动生成中文 commit 信息并执行 git commit。用于“提交”“commit”“git commit”“git:commit”；不用于仅生成消息不提交、push、PR 或 rebase。
 allowed-tools: shell(git:*)
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: op-item
-description: 使用 1Password CLI（op）按自然语言添加、查找、查看、复制和修改条目。当用户说“添加 OP 条目”“保存 VPS 密码”“查一下某个账号”“查看/复制密码”或要求操作 1Password 时使用。用户不需要记命令。
+description: 用 1Password CLI（op）增删改查和复制条目。用于“添加 OP 条目”“保存密码”“查账号”“查看/复制密码”等 1Password 操作。
 ---
 
 # 1Password 条目管理

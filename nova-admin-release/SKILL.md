@@ -1,6 +1,6 @@
 ---
 name: nova-admin-release
-description: 用户要求「nova-admin 发版，并同步宿主项目」「给 nova-admin 发版」或「把宿主同步到已有 nova-admin 版本」时使用。根据 Git 和实际差异建议版本，交互确认后发布 inova/nova-admin，并按配置发现、升级、验证和推送 Composer 宿主。普通开发和单纯查询版本使用常规工作流。
+description: 发布 inova/nova-admin 新版本并同步升级 Composer 宿主。用于“nova-admin 发版”“发版并同步宿主”“宿主同步到某版本”；普通开发或仅查版本不用。
 ---
 
 # nova-admin 发版与宿主同步
