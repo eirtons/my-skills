@@ -16,11 +16,11 @@
 | 站内近期 8-gram 自重复 | `self_shingle8` | `0.08` (8%) | 是 | 对比同栏目/同标签近 30 天最多 100 篇正文 |
 | 站内近期标题相似度 | `site_title_similarity` | `80` | 是 | 写前预筛可用 70（成本低），写后门禁用 80（防误拒浪费） |
 | 前置素材最小词数 | `min_source_words` | `350`（配合动态篇幅） | 采集前拦截 | 从旧 `600` 下调，防 450–550 词高密度快讯/公告被误杀；综合媒体源 `lock_category = false` |
-| 叙事正文字数下限 | `dynamic wordBudget` | `news` `550/600`；无规格科普 `550/650/700`；多规格对比 `800–900` | 否（低于可修线硬拒） | 无结构化规格且 `<=22` 事实硬裁剪至 ≤3 节，写稿 `min_words` 加 **+50** 余量；严禁全站一刀切硬凑 1000+ 词 |
+| 叙事正文字数下限 | `dynamic wordBudget` | `news` `550/600`（`revisable = 350`，按 `primaryFactCount` 定档）；无规格科普 `550/650/700`；多规格对比 `800–900` | 否（低于可修线硬拒） | 无结构化规格且 `<=22` 事实硬裁剪至 ≤3 节，写稿 `min_words` 加 **+50** 余量；官方补强控在 `2–8` 条（日志 `stage = enrichment`），严禁全站一刀切硬凑 1000+ 词 |
 | 选题准入评分 | `selection_score` | `>= 65`（`65–79` 须有外部增量，`>= 80` 优先） | 写前淘汰 | `< 65`、纯单一二手观点或 `65–79` 单源无官方/数据/多源增量时跳过；`EXTRACT` 低分仍保留 `section` 防日志失明 |
-| 缺料元评论 / 二手元引用 | `MISSING_INFO_META` | 命中 `>= 1` 即拦 | 是 | 初稿出现 1 处即拦截，勿设 2 留到修订后炸雷 |
+| 缺料元评论 / 二手元引用 | `MISSING_INFO_META` | 命中 `>= 1` 即拦 | 是（纯轻量措辞允许 ≤2 次） | 初稿出现 1 处即拦截，勿设 2 留到修订后炸雷；Writer/Reviser 附正面改写示范，防把一条否定句改写成另一条 |
 | 单篇同 8-gram 重复 | `self_repeat_8gram` | `< 3` 次（剔除 `<table>`） | 是 | 仅扫叙事正文（防汇总表误杀），专抓跨段复读车速/费率/版本清单 |
-| 独立终审硬门槛 | `accuracy / attribution / information_gain` | `>= 4` / `>= 3` / `>= 3`（0–5 分） | 独立 `$verifyRevised` ≤1 次，`critical` 硬拒 | 拆分 `$gateRevised`（≤1）与 `$verifyRevised`（≤1）防初稿小修饿死终审；`risk_level` 为 `high/critical` 不自动放行 |
+| 独立终审硬门槛 | `accuracy / attribution / information_gain` | `>= 4` / `>= 3` / `>= 3`（0–5 分） | 独立 `$verifyRevised` ≤1 次，`critical` 硬拒 | 拆分 `$gateRevised`（常规 ≤1；仅剩轻量措辞且词数达标、无数字/原创硬伤时允许 ≤2）与 `$verifyRevised`（严格 ≤1）防初稿小修饿死终审；`risk_level` 为 `high/critical` 不自动放行 |
 | 导语长度区间 | `dek_min` / `dek_max` | `110` / `170` | 是 | 提示词给更窄区间 `120–145`，留出上下容差 |
 | 标题长度异常 | `title` 字符数 | `20–110` | 是 | 提示词要求 `50–70` |
 | 套话最大命中数 | `filler_max_hits` | `3` | 是 | ≥ 3 处触发 Reviser，重点清理集中式套话 |
@@ -211,7 +211,7 @@ $refusalMarkers = [
 | `missing_info_meta`（缺料元评论） | `Remove meta-commentary on missing source details ("{matched}"); omit absent details cleanly and state only the verified scope.` |
 | `repeat_8gram`（单篇反复复读） | `The same phrase or data point is repeated 3+ times across narrative sections; state each figure or caveat once and replace later repetitions with distinct supported details.` |
 
-**Reviser 双配额与词数双向护栏**：拆分 `$gateRevised`（≤1）与 `$verifyRevised`（≤1）；接受修订稿的条件写为 `new_words >= max(min_words, floor(old_words * 0.90))`（不要硬写 `>= old_words`）；修 `repetition / low_value` 且已达标时，传给 Reviser 的 `target_words` 封顶为 `max(floor, min(target, current_words))` 防反向越修越长，同时透传 `current_words` 防改写跌穿底线。
+**Reviser 双配额与词数双向护栏**：拆分 `$gateRevised`（常规 `≤1`；当正文词数 `>= floor`、无未核实数字与原创度重叠、仅剩 `MISSING_INFO_META / STOCK_PHRASES / PROMPT_LEAK / BOILERPLATE_OPENING / VAGUE_ATTRIBUTION` 等轻量措辞问题时，允许至多 `2` 次定向块清理）与 `$verifyRevised`（严格 `≤1`）；接受修订稿的条件写为 `new_words >= max(min_words, floor(old_words * 0.90))`（不要硬写 `>= old_words`）；修 `repetition / low_value` 且已达标时，传给 Reviser 的 `target_words` 封顶为 `max(floor, min(target, current_words))` 防反向越修越长，同时透传 `current_words` 防改写跌穿底线。
 
 ---
 

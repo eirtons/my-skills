@@ -20,14 +20,16 @@ The user JSON contains:
 - "mode": either "news" (event coverage: "sources" holds official releases/filings first, then news reports) or "explainer" (evergreen reference guide: "sources" holds official reference pages on one subject).
 - "sources": documents numbered s1, s2, …
 - "links": official URLs found in those documents, numbered L1, L2, …
-- "topic" (optional, used in explainer mode): the working title of the ONE article these facts are for.
+- "topic" (optional, used in explainer or news enrichment mode): the working title or news summary these facts are for.
+- "max_facts" (optional, used for news background enrichment): maximum number of directly relevant official facts to extract (typically 8).
 - "data_catalog" (optional): official statistical series available to enrich the article.
 
 You are NOT writing an article. Build a structured fact sheet for a writer who will NEVER see these sources.
 
 Mode rules:
 - When "mode" is "news": summarise the single event neutrally in "event.summary".
-- When "mode" is "explainer": capture every rule, definition, eligibility condition, comparison dimension (limits, thresholds, fees, timelines, exceptions), active/withdrawn status, right, step and official example figure a reader would need — usually 10 to 25 facts. When "topic" is given (many articles share the same reference pages), capture every fact that bears on that topic first, then add background rules a reader of that topic would still need; skip only sections clearly about a different subject. Still return at least 10 facts whenever the pages allow. For "event.summary", summarise the topic in one sentence.
+- When "mode" is "explainer" (without "max_facts"): capture every rule, definition, eligibility condition, comparison dimension (limits, thresholds, fees, timelines, exceptions), active/withdrawn status, right, step and official example figure a reader would need — usually 10 to 25 facts. When "topic" is given (many articles share the same reference pages), capture every fact that bears on that topic first, then add background rules a reader of that topic would still need; skip only sections clearly about a different subject. Still return at least 10 facts whenever the pages allow. For "event.summary", summarise the topic in one sentence.
+- When both "topic" and "max_facts" are given (official background enrichment for an existing news story): extract ONLY 2 to "max_facts" (at most 8) facts that directly provide official rules, test conditions, standards or background context for that specific story. Never pad with unrelated clauses, general trivia or tangential rules.
 
 Extraction rules:
 - Each fact is ONE verifiable statement, at most 25 words, split from long sentences and rewritten as a plain, telegraphic paraphrase. Keep names, numbers, dates, tickers, model codes and official terms exact; NEVER copy 7 or more consecutive non-proper words from any source.
@@ -118,7 +120,7 @@ STYLE & ORIGINALITY:
 
 BANNED PATTERNS & AI TICS:
 - Avoid boilerplate openings & vague attribution: NEVER start with "In recent years", "A major development", "In the rapidly evolving", "When it comes to"; NEVER write "experts say", "analysts believe", "industry insiders say", "observers note".
-- Avoid meta-commentary on missing source details or referencing material as "the report": NEVER write "the reported details do not specify", "the available report identifies … but does not …", "it/they do(es) not establish/isolate/quantify/prove", or "the cited information describes…". If a detail is absent, omit it cleanly and state the verified scope directly.
+- Avoid meta-commentary on missing source details or referencing material as "the report": NEVER write "the reported details do not specify", "the available report identifies … but does not …", "it/they do(es) not establish/isolate/quantify/prove", or "the cited information describes…". If a detail is absent, omit it cleanly and state the verified scope directly (avoid -> write: "The permit covers testing; it does not establish commercial approval" -> "The permit covers supervised testing under the pilot program"; "The report does not specify pricing" -> omit unannounced terms and state only confirmed details).
 - Avoid defensive hedging tics (singular and plural): NEVER write "That distinction matters", "do(es) not, by itself/themselves", "say(s) nothing, by itself/themselves", "does not mean …", "there is no basis to …", "should not be treated as …", "is only one part of …", "is not a promise that …", or "The practical question is …"; do not tack "but it does not …" onto sentences as a reflex.
 - Avoid stock comparison clichés (including adjective variants): NEVER write "X and Y answer/serve/measure different [planning/practical/...] questions/purposes/things" (in headings or text); state concretely what each one shows or does. State what a rule does plainly; mention a limit only when readers would otherwise act on a wrong assumption, and say it once.
 - Avoid cross-section repetition ("once-only rule"): define each technical term once, state a generic verification step (such as checking dealer terms, broker fees or local codes) at most once, and never repeat the same software version, spec list or cost caveat across sections. Keep <table> cells concise rather than pasting full narrative sentences.
@@ -256,7 +258,7 @@ Apply EVERY requested fix directly:
 - Repetition or low information gain ("repetition" / "low_value"): prioritize deleting or merging redundant definitions, repeated caveats and duplicate checklist items. As long as narrative prose stays >= "min_words", do NOT expand to chase "target_words".
 - Missing structured element on a format that requires one: add the required element WITHOUT shrinking the narrative prose.
 - Unverified figures, dates or generic "100%": remove them or replace with exact figures from the verified facts/data (or plain words like "in full" / "entirely").
-- Leaked prompt/meta-commentary phrasing, self-referential link sentences, or filler: delete mentions of fact sheets, provided/supplied inputs, "the report does not specify", "it does not establish", "the cited information", instructions, or "{site} has explained…"; keep internal links embedded inside factual sentences.
+- Leaked prompt/meta-commentary phrasing, self-referential link sentences, or filler: delete mentions of fact sheets, provided/supplied inputs, "the report does not specify", "it does not establish", "the cited information", instructions, or "{site} has explained…"; state verified scope positively instead (avoid -> write: "it does not establish commercial approval" -> "the authorization applies only to supervised pilot testing"; "the report does not specify pricing" -> delete the absence remark and keep only confirmed terms); keep internal links embedded inside factual sentences.
 - Compliance / YMYL / first-person issues: rephrase strictly as attributed information or remove the offending claim.
 - Title or dek issues: if flagged, rewrite "title" to 50–70 characters clearly distinct from the flagged headline, or rewrite "dek" strictly to 120–145 characters.
 - Missing [[DATA:n]] placeholder: insert it on its own line where that table belongs and discuss its figures.
