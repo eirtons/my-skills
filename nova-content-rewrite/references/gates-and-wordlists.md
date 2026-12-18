@@ -16,7 +16,7 @@
 | 站内近期 8-gram 自重复 | `self_shingle8` | `0.08` (8%) | 是 | 对比同栏目/同标签近 30 天最多 100 篇正文 |
 | 站内近期标题相似度 | `site_title_similarity` | `80` | 是 | 写前预筛可用 70（成本低），写后门禁用 80（防误拒浪费） |
 | 前置素材最小词数 | `min_source_words` | `350`（配合动态篇幅） | 采集前拦截 | 从旧 `600` 下调，防 450–550 词高密度快讯/公告被误杀；综合媒体源 `lock_category = false` |
-| 叙事正文字数下限 | `dynamic wordBudget` | `news` `550/600`（`revisable = 350`，按 `primaryFactCount` 定档）；无规格科普 `550/650/700`；多规格对比 `800–900` | 否（低于可修线硬拒） | 无结构化规格且 `<=22` 事实硬裁剪至 ≤3 节，写稿 `min_words` 加 **+50** 余量；官方补强控在 `2–8` 条（日志 `stage = enrichment`），严禁全站一刀切硬凑 1000+ 词 |
+| 叙事正文字数下限 | `dynamic wordBudget` | `news` `<14` 主事实 `400/520`（`revisable = 300`），`>=14` 主事实 `500/650`（`revisable = 350`），全局防薄页 `MIN_WORDS = 400`；无规格科普 `550/650/700`（target `700/800/900`）；多规格对比 `800–900` | 否（低于可修线硬拒） | `inverted_brief` 使用专属 2–3 节新闻倒金字塔大纲（5 套轮换，严禁错套科普指南骨架）；科普无规格且 `<=22` 事实硬裁剪至 ≤3 节，写稿 `min_words` 加 **+50** 余量；官方补强须跳过 selection screen、按技术类别抽 `2–6` 条（上限 `8`，日志 `stage = enrichment`），严禁全站一刀切硬凑 1000+ 词 |
 | 选题准入评分 | `selection_score` | `>= 65`（`65–79` 须有外部增量，`>= 80` 优先） | 写前淘汰 | `< 65`、纯单一二手观点或 `65–79` 单源无官方/数据/多源增量时跳过；`EXTRACT` 低分仍保留 `section` 防日志失明 |
 | 缺料元评论 / 二手元引用 | `MISSING_INFO_META` | 命中 `>= 1` 即拦 | 是（纯轻量措辞允许 ≤2 次） | 初稿出现 1 处即拦截，勿设 2 留到修订后炸雷；Writer/Reviser 附正面改写示范，防把一条否定句改写成另一条 |
 | 单篇同 8-gram 重复 | `self_repeat_8gram` | `< 3` 次（剔除 `<table>`） | 是 | 仅扫叙事正文（防汇总表误杀），专抓跨段复读车速/费率/版本清单 |
@@ -29,9 +29,10 @@
 | 单源专题衍生上限 | `max_per_source` | 同栏 `≤ 2` / 全站 `≤ 4` | 规划前拦截 | 统计 `pending + queued + published` 中单条 `reference_url` 出现次数，超限即移出候选池防同源灌水 |
 | 结构底线 | 缺 `<h2>` / 缺合规来源 / 幻觉 `[[DATA:n]]` | — | 否（硬拒） | 包含 `<h1>`、H3 在 H2 前、漏 `[[DATA:n]]`、科普缺表/示例属**可修** |
 
-**不可少的两项前置豁免**：
-1. **`exempt_phrases`**：在计算 5-gram 和最长公共串前，将领域专有长短语（机构全称、指数、法规、测试机构如 `environmental protection agency`、`national highway traffic safety administration`、`bureau of labor statistics`）替换成单个占位符，防止正常引述专名被判抄袭。
-2. **引语豁免 (`withoutQuotes`)**：比对正文与来源前先剥除允许的原样引语；须先解码 HTML 实体、剥标签、统一弯直引号（`“”‘’` → `""''`），并去掉首尾引号与末尾标点（容忍 `"discipline,"` 与 `"discipline."` 差异）。
+**不可少的三项原创度前置处理**：
+1. **官方机构与标准全称归一 / `exempt_phrases`**：在分词计算 5-gram、8-gram 与最长公共串前，将领域官方机构与标准全称统一归一为简称（如 `National Highway Traffic Safety Administration` → `NHTSA`、`Environmental Protection Agency` → `EPA`、`Department of Energy` → `DOE`、`Insurance Institute for Highway Safety` → `IIHS`、`Federal Motor Vehicle Safety Standards` → `FMVSS`、`Alternative Fuels Data Center` → `AFDC`、`National Electric Vehicle Infrastructure` → `NEVI`、`North American Charging Standard` → `NACS`、`Society of Automotive Engineers` → `SAE`）或用 `exempt_phrases` 替换成单 token，防止正常引述官方机构/法规全称被判抄袭。
+2. **多源一次遍历汇总（`originality()`）**：遍历全部来源时累计每个超标源的 8-gram（>3%）、5-gram（>12%）、13-gram 命中及跨源并集 8-gram（>5%）到同一 `$offending` 集合后统一返回一次反馈，**严禁遇首个超标源即 `return`**（避免修订完第一源后又撞第二源耗尽配额）。
+3. **引语豁免 (`withoutQuotes`)**：比对正文与来源前先剥除允许的原样引语；须先解码 HTML 实体、剥标签、统一弯直引号（`“”‘’` → `""''`），并去掉首尾引号与末尾标点（容忍 `"discipline,"` 与 `"discipline."` 差异）。
 
 ---
 
@@ -127,8 +128,8 @@ private const STOCK_H2_PREFIX = '/^(the short answer|quick overview|what it is|k
 ### 1. 指令泄露检测 `PROMPT_LEAK`
 
 ```php
-// 正确：带明确指代结构才判泄露
-private const PROMPT_LEAK = '/\b(in|from|among|within|across|of) the (supplied|provided)\b|\bthe (supplied|provided) (data|figures|material|facts|information|sources?)\b|\bfact sheet\b|\bdata block\b|\bthe inputs? (provided|given|supplied)\b|\bas an ai\b/i';
+// 正确：带明确指代结构才判泄露（含 "supplied here" / "provided here"）
+private const PROMPT_LEAK = '/\b(in|from|among|within|across|of) the (supplied|provided)\b|\bthe (supplied|provided) (data|figures|material|facts|information|sources?)\b|\bthe inputs? (provided|given|supplied)\b|\b(?:supplied|provided)\s+here\b|\bfact sheet\b|\bdata block\b|\bas an ai\b/i';
 ```
 
 **为什么这样写（踩坑教训）**：
