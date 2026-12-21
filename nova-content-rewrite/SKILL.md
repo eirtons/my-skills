@@ -111,7 +111,7 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
    - **增量优先于篇幅**：严禁把只有 8–22 条纯文本事实（`$specCount === 0`）的素材强逼模型拉长到 900–1300 词（6 轮生产实测证明：无规格硬拉千字必然诱发 4–7 次跨段车轱辘复读与律师腔注水）。
    - **分层篇幅基线**（`user` 中 `min_words` 设门禁底线 **+ 50** 余量；同步清理 Planner 提示词里残留的 `"1000-word article"` 为 `"focused 600–900-word article"`；防薄页全局硬底线 `MIN_WORDS` 可设为 `400`，科普/指南在 `wordBudget()` 独立守住 `550–900` 词）：
      - `news`（`inverted_brief`）：**按主新闻事实数（`primaryFactCount`）而非被官方补强膨胀后的总事实数定档**——`<14` 事实 `min 400 / target 520 / revisable 300`，`>=14` 事实 `min 500 / target 650 / revisable 350`（确保紧凑新闻简讯不靠注水凑字数且合理初稿有修订机会，绝不对新闻要求 900 词）；
-     - 无结构化规格（`$specCount === 0`）的 `impact / how_to / explainer / comparison`：`<15` 事实 `550/700`（`revisable 400`）、`15–22` 事实 `650/800`、`>=23` 事实 `700/900`；
+     - 无结构化规格（`$specCount === 0`）的 `impact / how_to / explainer / comparison`：严防“20+ 碎事实踩高档强拉 950 词逼出战术/商业外推与复读”，建议平滑收紧为 `<12` 事实 `500/600`、`12–24` 事实 `580/720`、`>=25` 事实 `680/850`（或 `<15` 事实 `550/700`、`15–22` 事实 `650/800`、`>=23` 事实 `700/900`）；并在 Writer/Reviser 显式禁止补充事实卡外的通用点评、战术/商业/心理推演，点名封杀高频复发套话（如 `"That distinction matters"`）；
      - 仅带真实多实体规格/数据块（`$specCount >= 2`）才上 `min 800–900 / target 1000–1150`。
 3. **自然段落节奏 & 禁用“用力过猛的伪人味”**：
    - 允许段落按信息密度在 **1–5 句**间自然起伏，不强锁每段 2–4 句工整方块；
@@ -148,10 +148,15 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
    - 记录 `input / cached / output` token 用量用于核算缓存命中率。
 3. **Reviser 双配额、纯元数据轻量修复与词数双向护栏（5 铁律）**：
    - 同样隔离原文；仅输入 `draft`、`issues`、事实/数据/内链与 `current_words`；
-   - **拆分为独立双配额 + 纯元数据不阻断整篇**：`$gateRevised`（常规规则门禁 `≤1` 次；仅当正文词数已达标 `>= floor`、未命中原创度重叠与未核实数字硬伤、且仅剩轻量正则/措辞问题如 `MISSING_INFO_META / STOCK_PHRASES / PROMPT_LEAK / BOILERPLATE_OPENING / VAGUE_ATTRIBUTION`、元报道腔、归因密度过高、否定式 H2 扎堆或重复收尾时，允许至多 **2 次** 定向块清理，不放宽任何门禁）与 `$verifyRevised`（终审 `VERIFY` 非 `critical` 风险严格 `≤1` 次），避免初稿触发一次静态小修就把终审修订机会耗尽；当正文无事实/原创/高风险硬伤，**仅剩标题支撑、标题句式撞车或摘要超界等纯元数据问题时，放行至独立 `metadata` 3 选 1 轻量修复**，不因元数据问题阻断终审或丢弃已通过正文；`VERIFY` 返回的 `draft_excerpt` 匹配正文前须做弯直引号/连字符/空白归一化；
+   - **拆分为独立双配额 + 纯元数据不阻断整篇 + 终审分流与 `max_tokens`**：
+     - 终审 `VERIFY` 调用 **`max_tokens` 须设为 `>= 4500`**（防长篇科普 JSON 截断报非合法 JSON）；
+     - `$gateRevised`（常规规则门禁 `≤1` 次；仅当正文词数已达标 `>= floor`、未命中原创度重叠与未核实数字硬伤、且仅剩轻量正则/措辞问题如 `MISSING_INFO_META / STOCK_PHRASES / PROMPT_LEAK / BOILERPLATE_OPENING / VAGUE_ATTRIBUTION`、元报道腔、归因密度过高、否定式 H2 扎堆或重复收尾时，允许至多 **2 次** 定向块清理，不放宽任何门禁）；
+     - 终审仅 `headline` 修复（含 `supported=false` 且 `headline_supported=true` 但 `fixes` 全为 `headline`）直走 3 选 1 `metadataFixer` 不耗正文修订配额；终审正文修订后的本地复检须拆分 `bodyGate` 与 `metadataGate`，正文过检仅剩纯元数据问题自动走 `metadataFixer` 挽救；
+     - 终审二次定向补修：保持低分（`accuracy < 4 / attribution < 3 / information_gain < 3`）、`high/critical` 风险及 `unsupported` 硬伤严格限 **`1` 次**；仅当评分全达标、非高风险且仅剩 `<= 2` 条非幻觉单句微调（`scope / phrasing / clarity / repetition / attribution / headline`）时允许第 **2 次** 终审定向修订；
+     - 当正文无事实/原创/高风险硬伤，**仅剩标题支撑、标题句式撞车或摘要超界等纯元数据问题时，放行至独立 `metadata` 3 选 1 轻量修复**，不因元数据问题阻断终审或丢弃已通过正文；`VERIFY` 返回的 `draft_excerpt` 匹配正文前须做弯直引号/连字符/空白归一化；
    - 门禁每条可修 issue 须附**英文精确 `fix` 指令、具体命中的违规短语与目标数值**（如具体字符区间、触发拦截的套话/泄露词/缺料元评论/模板 H2 原文、需补充的 `[[DATA:n]]`），绝不只丢一句笼统的“Remove boilerplate”；
    - 重合句必须**重写句式与因果顺序**，禁止原地换同义词；
-   - **双向词数护栏（防反向扩写 + 防删改跌穿）**：(1) 当 `issues` 含 `repetition / low_value` 且当前词数已 `>= floor` 时，将传给修订器的 `target_words` 封顶为 `max(floor, min(target, current_words))`，要求优先删减合并复读句而非反向扩写；(2) 透传 `current_words` 给修订器，在接近 `min_words` 时用等长事实改写替代被删句，校验接受阈值用 `new_words >= max(min_words, floor(old_words * 0.90))`（禁止硬写 `>= old_words`）。
+   - **双向词数护栏（防反向扩写 + 防删改跌穿）**：(1) 当 `issues` 含 `repetition / low_value` 且当前词数已 `>= floor` 时，将传给修订器的 `target_words` 封顶为 `max(floor, min(target, current_words))`，要求优先删减合并复读句而非反向扩写；(2) 当终审删去 `unsupported / scope / repetition` 句且原稿已达底线时，接受阈值允许收紧至 **`$floor`**（而非死卡 `old_words * 0.90`，防止删掉幻觉句后反被字数护栏误拒收）；其余修订透传 `current_words`，校验接受阈值用 `new_words >= max(min_words, floor(old_words * 0.90))`（禁止硬写 `>= old_words`）。
 
 ---
 
@@ -188,7 +193,11 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
    - **自动配图 4 项防雷**：(1) 中心 70% 区域亮度检测拦截纯黑夜空/剪影帧（防竖图裁切变纯黑方块）；(2) 并发拉图对 `source_url` 加原子下载锁、本地 LRU 回退加短时原子占位锁防同秒撞图；(3) 反合成/AI 假图过滤必须同时匹配 `tags + URL + 作者名`；(4) 图说使用主标签或中性场景描述，勿直接照抄文章标题。
 6. **发布后 7 / 28 / 90 天 GSC 复盘**：按主题、来源类型与文章形态分组核查索引率、展示、点击与真实查询词——未索引先排技术与重复；有展示低 CTR 改标题；有点击低停留查导语与增量；大面积无表现则回退收紧选题准入门槛与信源池。
 
-**闭环治理原则**：发现新口癖或低索引来源后，同步更新「Prompt 禁用 + 门禁词表 + 信源权重」；存量老稿按命中阈值筛选后批量重跑，且必须记录可回滚标记（新稿被门禁拒时自动恢复旧文上线状态，防止删减存量有效页面）。
+**闭环治理与存量批量原地重改写原则**：发现新口癖或低索引来源后，同步更新「Prompt 禁用 + 门禁词表 + 信源权重」。对存量老稿执行批量重改写时，必须守住 4 项实操硬约定：
+1. **零 404 原地更新 + 可回滚快照**：严格锁定 `id / section_id / slug / published_at / status` 不可变；在事务内先写入 `before_batch_rewrite` 旧文完整快照再原地更新，失败/拒稿绝不触碰原稿；查重/反模式全链路加 `whereKeyNot($article->id)` 排己。
+2. **先去重精简 + 延后快照清理**：全量入队前先按单源上限精简历史重复专题，并提前延后关联 `source_items.purge_at`（如 `+14` 天），防定时清理任务在批次中途冲掉原文快照。
+3. **1+1 双轨真机冒烟前置**：大批量入队前必先跑 1 篇突发新闻 + 1 篇科普/长文 `--sync` 真机冒烟，验证 AI 网关参数兼容（如 `frequency_penalty`）、终审 JSON 完整度及领域门禁误杀。
+4. **并发度匹配网关长响应承载力**：异步并发须观察 `cURL error 28`（120s 超时）与截断报错；一旦出现批量超时立即回退至 **8–12 并发**，避免盲目拉满导致无效重跑。
 
 ---
 

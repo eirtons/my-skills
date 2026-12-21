@@ -24,7 +24,7 @@
 | 元报道腔与转述动词密度 | `META_OUTLET` / `attribution_density` | `the outlet/publication` `>= 1`；归因动词 `> 3.5/百词且 ≥ 14 次` 或同段连续 3 句归因起手 | 是（轻量措辞允许 ≤2 次） | 克制阈值防误杀：同源单节首句交代归因后用自然叙述句承接 |
 | 否定留白式 H2 / 机械决策收尾 | `negative_h2` / `formulaic_closer` | 单篇否定式 H2 `>= 2`；末段 `For buyers/owners...` 且近 5 篇已发 `>= 2` 篇同款 | 是（轻量措辞允许 ≤2 次） | H2 须正面概括本节核心事实；依赖近期已发数据库的跨篇软门禁（如 `formulaic_closer`、标题句式集中）**仅挂在写稿/修订闭环**，严禁挂在终局落库硬门禁或批量 `regate`，防多 Worker 并发落库与历史重检误杀 |
 | 单篇同 8-gram 重复 | `self_repeat_8gram` | `< 3` 次（剔除 `<table>`） | 是 | 仅扫叙事正文（防汇总表误杀），专抓跨段复读车速/费率/版本清单 |
-| 独立终审硬门槛 | `accuracy / attribution / information_gain` | `>= 4` / `>= 3` / `>= 3`（0–5 分） | 独立 `$verifyRevised` ≤1 次，`critical` 硬拒 | 拆分 `$gateRevised`（常规 ≤1；仅剩轻量措辞且词数达标、无数字/原创硬伤时允许 ≤2）与 `$verifyRevised`（严格 ≤1）；纯元数据问题（如标题支撑/标题句式撞车/摘要超界）允许走 **3 选 1 轻量修复**不阻断整篇；`risk_level` 为 `high/critical` 不自动放行 |
+| 独立终审硬门槛 | `accuracy / attribution / information_gain` | `>= 4` / `>= 3` / `>= 3`（0–5 分），`max_tokens >= 4500` | 达标且仅 `<=2` 条轻修允 2 次，`critical` 硬拒 | 拆分 `$gateRevised`（常规 ≤1；仅剩轻量措辞且词数达标、无数字/原创硬伤时允许 ≤2）与 `$verifyRevised`（低分/`high`/`unsupported` 严格 ≤1；评分全达标、非高风险且仅剩 `<= 2` 条 `scope/phrasing/clarity/repetition/attribution/headline` 时允第 2 次）；终审仅 `headline` 与修订后纯元数据异常均自动走 **3 选 1 轻量修复**不阻断整篇；删改 `unsupported/scope/repetition` 时允许收紧至 `$floor` |
 | 导语长度区间 | `dek_min` / `dek_max` | `110` / `170` | 是（元数据修复） | 提示词给更窄区间 `120–145`，留出上下容差，避免因略超字数拒掉整篇 |
 | 标题长度与句式集中 | `title` / `avoid_title_patterns` | `20–110` 字符（推荐 `50–70`）；近期高频句式超线触发改写 | 是（3 选 1 元数据修复） | 近 15 篇冒号式、`"How "` 开头或同一高频动词（`Adds/Targets/Reports/Offers`）占比超线时，仅在写稿闭环触发单次轻量标题 3 选 1 改写（配额须与终审 `headline_check` 修复独立，避免耗尽终审元数据修复机会），不重跑正文 |
 | 套话最大命中数 | `filler_max_hits` | `3` | 是 | ≥ 3 处触发 Reviser，重点清理集中式套话 |
@@ -197,7 +197,12 @@ $refusalMarkers = [
   // 货币前缀区间：($|USD|...) ($number) to/– ($rangeQual)($|USD|...)? ($number)
   ```
 - **单篇自重复与分句清洗**：剥 HTML 标签前对 `</h[1-6]> / </p> / </li> / </td> / </th> / </tr> / </blockquote> / </aside>` 补 `\n`，避免 H2 或表格单元格粘连成一整句；单篇自重复检查（8-gram 唯一率 `<80%` 与单 8-gram 重复 `>=3` 次）须剔除 `<table>...</table>` 仅查叙事正文，对来源与站内旧文仍查完整含表正文；
-- 匹配容差：`max(0.051, abs($allowed) * 0.01)`，允许合理四舍五入与单位换算（如 `0.25%` ↔ `25 bps`、`1.5 billion` ↔ `$1,500 million`、`€30m` ↔ `€30 million`）。
+- 匹配容差：`max(0.051, abs($allowed) * 0.01)`，允许合理四舍五入与单位换算（如 `0.25%` ↔ `25 bps`、`1.5 billion` ↔ `$1,500 million`、`€30m` ↔ `€30 million`）；
+- **4 项经生产实证的高频防误杀（仅扩证据侧允许集，绝不放宽反篡改）**：
+  1. **英文数词兼容**：证据侧英文基数词 `zero–twenty`（如 `"nine of 19 goals"`）同步产出对应阿拉伯数字 token（`9`）放入允许集；
+  2. **费用/条款前后置语序双向互认**：如 `"performance bonuses of up to €40m"` ↔ `"€40m in bonuses"`、`"guaranteed fee of £50m"` ↔ `"£50m guaranteed"`，同时以互斥类别标签（`:bonus` / `:guaranteed` / `:upfront`）严防篡改（禁止把 `bonuses` 写成 `guaranteed`）；
+  3. **省略单位的年龄与序数时刻**：证据侧兼容 `"is/was/turns 28"` 及**保留逗号原文**中的同位语 `", 22,"`（如 `"Fernandes, 22, joined"` ↔ `"22-year-old"`），以及 `"in the 90th"`（`1–130`）↔ `"90th minute"`（排除 `"in 4th place"`）；
+  4. **含数字的垂类专名与媒体品牌名豁免**：`EXEMPT_TERMS` 纳入高频含数字媒体/联赛名（如 `Football365`、`365Scores`、`bet365`、`90min`、`Ligue 1`、`Bundesliga 2`），防止媒体名中的数字被当未核实数值误杀。
 
 ---
 
@@ -231,7 +236,7 @@ $refusalMarkers = [
 | `formulaic_closer`（机械读者决策收尾） | `Replace the stock "For buyers/owners/shoppers…" closing sentence with a concrete verified milestone, condition or technical detail from the facts.` |
 | `repeat_8gram`（单篇反复复读） | `The same phrase or data point is repeated 3+ times across narrative sections; state each figure or caveat once and replace later repetitions with distinct supported details.` |
 
-**Reviser 双配额、纯元数据 3 选 1 与词数双向护栏**：拆分 `$gateRevised`（常规 `≤1`；当正文词数 `>= floor`、无未核实数字与原创度重叠、仅剩 `MISSING_INFO_META / META_OUTLET / attribution_density / negative_h2 / formulaic_closer / STOCK_PHRASES / PROMPT_LEAK / BOILERPLATE_OPENING / VAGUE_ATTRIBUTION` 等轻量措辞问题时，允许至多 `2` 次定向块清理）与 `$verifyRevised`（严格 `≤1`）；纯元数据问题（如标题支撑、标题句式撞车或 `dek` 超界）放行至独立 `metadata` 3 选 1 轻量修复，不丢弃已通过正文；接受修订稿的条件写为 `new_words >= max(min_words, floor(old_words * 0.90))`（不要硬写 `>= old_words`）；修 `repetition / low_value` 且已达标时，传给 Reviser 的 `target_words` 封顶为 `max(floor, min(target, current_words))` 防反向越修越长，同时透传 `current_words` 防改写跌穿底线。
+**Reviser 双配额、终审分流与词数双向护栏**：终审 `VERIFY` 调用 `max_tokens >= 4500` 防长科普 JSON 截断。拆分 `$gateRevised`（常规 `≤1`；当正文词数 `>= floor`、无未核实数字与原创度重叠、仅剩 `MISSING_INFO_META / META_OUTLET / attribution_density / negative_h2 / formulaic_closer / STOCK_PHRASES / PROMPT_LEAK / BOILERPLATE_OPENING / VAGUE_ATTRIBUTION` 等轻量措辞问题时，允许至多 `2` 次定向块清理）与 `$verifyRevised`（低分/`high`/`unsupported` 严格 `≤1`；评分全达标且仅剩 `<= 2` 条 `scope/phrasing/clarity/repetition/attribution/headline` 时允许第 `2` 次）；终审仅 `headline` 修复或正文修订后仅剩纯元数据问题时自动走 **3 选 1 轻量修复**，不丢弃已通过正文；修 `unsupported / scope / repetition / low_value` 且原稿已达底线时接受阈值允许收紧至 **`$floor`**，并封顶 `target_words = max(floor, min(target, current_words))` 防反向越修越长，其余修订接受阈值写为 `new_words >= max(min_words, floor(old_words * 0.90))`（不要硬写 `>= old_words`）。
 
 ---
 

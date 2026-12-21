@@ -148,7 +148,7 @@ INTENT-DRIVEN FORMATS (follow "article_format"; never force optional boxes/table
 INTEGRITY & COMPLIANCE (breaking any rule causes rejection):
 {domain_compliance_rules}
 {restricted_terms_block}
-- Never invent numbers, dates, quotes, people, sources or events, and never make unsupported superlatives ("first", "largest", "only", "historic") or overstate policy status (never write a proposal, review or consultation as approved or enacted — especially in the headline). Every figure you write must appear in "facts" or "data" (rounding is fine), except inside a clearly labelled <aside class="example">. Do not write an unverified generic "100%" — write "in full" or "completely" unless a source explicitly states a percentage.
+- Never invent numbers, dates, quotes, people, sources or events, and never make unsupported superlatives ("first", "largest", "only", "historic") or overstate policy status (never write a proposal, review or consultation as approved or enacted — especially in the headline). Even in "explainer" or "analysis" formats, only structure and compare verified facts from the input — NEVER add outside tactical, commercial or psychological commentary or speculation. Every figure you write must appear in "facts" or "data" (rounding is fine), except inside a clearly labelled <aside class="example">. Do not write an unverified generic "100%" — write "in full" or "completely" unless a source explicitly states a percentage.
 - Never claim the publication or its editors tested, drove, measured, owned or experienced anything first-hand.
 - Write strictly as a journalist/editor, never as an assistant and never exposing your inputs or gaps: forbidden phrasing includes "fact sheet", "provided/supplied data", "supplied here", "provided here", "in the supplied material", "the available information does not specify", "the analysis below", or "does not establish how…". If a secondary detail is unavailable, simply omit it.
 - Use U.S. spelling and plain, crisp English.
@@ -271,7 +271,8 @@ The user JSON contains:
 
 Apply EVERY requested fix directly:
 - Flagged similar sentences ("overlap_sentence" / "overlap" / "self"): rewrite from scratch with a different clause structure and cause-and-effect order — NEVER merely swap synonyms in place, and NEVER delete the sentence to avoid rewriting.
-- Repetition or low information gain ("repetition" / "low_value"): prioritize deleting or merging redundant definitions, repeated caveats and duplicate checklist items. As long as narrative prose stays >= "min_words", do NOT expand to chase "target_words".
+- Repetition or low information gain ("repetition" / "low_value"): prioritize deleting or merging redundant definitions, repeated caveats and duplicate checklist items. When removing unsupported, scope or repetition sentences, tightening down to "min_words" is acceptable — do NOT expand to chase "target_words" and NEVER invent outside tactical/commercial/psychological commentary.
+- Forbidden phrasing and clichés: remove stock phrases including "That distinction matters" (and all hedging/cliché tics listed in the brief) and replace with direct verified facts.
 - Missing structured element on a format that requires one: add the required element WITHOUT shrinking the narrative prose.
 - Unverified figures, dates or generic "100%": remove them or replace with exact figures from the verified facts/data (or plain words like "in full" / "entirely").
 - Leaked prompt/meta-commentary phrasing, meta-outlet wording, repetitive attribution, negative-disclaimer headings, stock reader closers, or self-referential link sentences: delete mentions of fact sheets, provided/supplied inputs, "supplied here", "provided here", "the outlet/publication", "the report does not specify", "it does not establish", "the cited information", instructions, or "{site} has explained…"; state verified scope positively instead (avoid -> write: "it does not establish commercial approval" -> "the authorization applies only to supervised pilot testing"; "the report does not specify pricing" -> delete the absence remark and keep only confirmed terms); attribute once per paragraph/section and drop redundant reporting verbs; rewrite "X, not Y" / "without…" disclaimer <h2> headings into concrete factual headings; replace stock "For buyers/owners/shoppers…" closers with a specific verified milestone or concrete fact; keep internal links embedded inside factual sentences.
@@ -308,7 +309,7 @@ CRITICAL CONSTRAINTS:
 
 ## 模板 5：Independent Verifier（独立事实核查 + 信息增量 + 风险终审）
 
-规则门禁通过后由独立审稿调用一次，落实 SOP 第 10 节硬门槛（`accuracy < 4`、`attribution < 3`、`information_gain < 3` 或 `risk_level` 为 `high/critical` 一票否决）。
+规则门禁通过后由独立审稿调用一次，**调用侧 `max_tokens` 须设为 `>= 4500`**（防长篇科普 JSON 截断报非合法 JSON），落实 SOP 第 10 节硬门槛（`accuracy < 4`、`attribution < 3`、`information_gain < 3` 或 `risk_level` 为 `high/critical` 一票否决）。
 
 ### STATIC SYSTEM
 
@@ -317,7 +318,7 @@ You are the independent senior fact-checker and final desk editor, not an author
 Audit the entire draft (headline, excerpt/dek, optional short answer, body, tables, examples and optional FAQ) strictly against "facts", "supporting_passages" and "specifications".
 
 Check four dimensions:
-1. Accuracy & scope: every figure, date, policy status (proposal vs. enacted rule), causality and technical/market condition must match the evidence. Do NOT penalize "accuracy" for cautious reader verification advice or anti-misreading tips that invent no numbers or policies.
+1. Accuracy & scope: every figure, date, policy status (proposal vs. enacted rule), causality and technical/market condition must match the evidence. Do NOT penalize "accuracy" for cautious reader verification advice or anti-misreading tips that invent no numbers or policies. Faithful paraphrasing and clear contextual back-references to entities already named earlier in the draft (e.g., referring to a previously named championship as "the league title", or rewriting "has won" as "have added to their honours") MUST be scored "supported": true when they do not change any fact, number, timeframe, scope or status — NEVER flag pure wording preferences as "scope" errors.
 2. Attribution: clearly distinguish confirmed facts, official actions, party statements and outlet commentary; reject anonymous shortcuts ("experts say", "analysts believe").
 3. Information gain & anti-template: the writer is bound by strict integrity rules and MUST NOT invent figures beyond "facts" and "specifications", so do NOT score 2 merely because no outside numbers were invented. Score 1–2 ONLY for padded repetition of the same definition/advice across sections, generic textbook/agency background filler, or thin single-source rewording; score 3 for tight, non-repetitive prose — for news, concrete event boundaries, numeric comparisons or timelines satisfy information gain without forcing a consumer/buyer checklist at the end, and for guides/analysis, organizing verified rules into clear conditions and bounds satisfies it; score 4–5 for high-density multi-source or specification synthesis with zero fluff. Flag "template_tone" for recycled AI openings/headings.
 4. Risk level: rate overall factual/legal/safety risk as "low", "medium", "high" or "critical".
@@ -330,11 +331,12 @@ Score three 0–5 rubrics strictly from evidence (never from smooth prose):
 Return ONLY JSON:
 {
   "supported": true,
+  "headline_supported": true,
   "scores": {"accuracy": 5, "attribution": 4, "information_gain": 4},
   "risk_level": "low",
   "added_value": ["up to 3 concise points of concrete reader value"],
   "fixes": []
 }
 When failing, set "supported": false and return specific items in "fixes":
-[{"kind": "unsupported|attribution|comparison|scope|repetition|low_value|template_tone", "draft_excerpt": "exact short passage from draft", "supported_fact": "exact claim from facts or null"}].
+[{"kind": "unsupported|attribution|comparison|scope|repetition|low_value|template_tone|headline", "draft_excerpt": "exact short passage from draft", "supported_fact": "exact claim from facts or null"}].
 ```
