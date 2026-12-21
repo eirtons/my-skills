@@ -76,7 +76,7 @@ description: 将 Laravel 业务站接入 ~/novacode/webdeploy 部署平台并更
    ```
    空值保留 `.env` 原配置；且 `update.sh` 的写入位置**必须早于 `php artisan optimize:clear`**。
 6. **建站预设转写（`create.sh`）**：支持 `site-presets.json` 时，首次 seed 前把 `WEBDEPLOY_PRESET_<KEY>` 转写为 `NOVA_PRESET_<KEY>` 写入 `.env`，未选的不覆盖空默认值。
-7. **默认管理员与首建快照（`create.sh`）**：保留项目原有默认管理员初始化逻辑（如 `NovaAdminSeeder` 默认 `nova / nova`），不擅自破坏密码逻辑并在结尾提醒修改密码。**仅在用户明确要求迁站时处理快照**，且必须校验完整性（如 `SHA256SUMS`）、拒绝非空库、导入成功后重命名标记已导入。
+7. **默认管理员与首建快照（`create.sh`）**：保留项目原有默认管理员初始化逻辑，不擅自破坏密码逻辑，且**不要在部署脚本日志中输出默认账号、密码或修改密码提示**（结尾只输出 `✓ 站点部署完成: https://$DOMAIN` 与成功标记）。**仅在用户明确要求迁站时处理快照**，且必须校验完整性（如 `SHA256SUMS`）、拒绝非空库、导入成功后重命名标记已导入。
 8. **安全更新（`update.sh`）**：按 `git fetch origin "refs/heads/$BRANCH"` 与 `git reset --hard FETCH_HEAD` 更新；`git clean -fd` **必须**排除 `-e 'public/*.txt'`（有图库/上传文件时同步排除 `-e storage/ -e public/storage`）；保留 `.env`、`APP_KEY`、线上稿件、图库与运营配置；迁移后再 `optimize:clear` 与重建缓存，**严禁**重放首建 seed、预设或快照。
 9. **前端构建、权限与进程**：需要构建前端时先执行 `npm ci --no-audit --no-fund`，另起一行执行 `npm run build`，完成后建议 `rm -rf node_modules` 节省轻机磁盘；迁移与缓存统一以 `www` 身份运行（或结束前完整 `chown -R www:www storage bootstrap/cache public`），并按需重载 `[ -n "${PHP_FPM_SERVICE:-}" ] && systemctl reload "$PHP_FPM_SERVICE" || true`。
 10. **Cron 与 Supervisor 清理**：`/etc/cron.d/` 文件名**严禁含 `.`**（统一把点号替换为 `_` 或 `-`，如 `/etc/cron.d/<slug>-${DOMAIN//./_}`）；`update.sh` 仅在 cron 文件缺失时补齐，不覆盖运维调整；`delete.sh` 只清本站附属资源（目录和数据库由宝塔 API 删除）。若配了 Supervisor，`delete.sh` 须先 `signal KILL` + 删 conf + `$SUPERVISORCTL reread` + `$SUPERVISORCTL update`，**之后**再删 `/www/wwwlogs/supervisor/${DOMAIN}-*.log*`。
