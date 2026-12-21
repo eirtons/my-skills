@@ -28,7 +28,7 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
   - 仅当主题不属于任何允许栏目或无实质内容时才置 `section: null`；属于栏目但分低时保留匹配 `section` 与真实 `selection_score / decision`（防止日志全部吞成 `out_of_scope` 失明）。含具体事件/技术/政策数据的客观单源新闻按 `65–79` 正常抽事实卡，交后端补证后再终判“单源无增量是否跳过”，不要让 `EXTRACT` 在看不到后端数据前盲目提前 `skip`。
   - **严禁把通用官方百科当成无条件补强回退**：外部补强必须严格区分**一手事件源/独立第二报道（`event_source = true`）**与**通用官媒/法规百科参考页（`event_source = false` / `background_reference = true`）**。
     - 一手事件文档或独立第二报道：抽 `2–8` 条（日志 `stage = enrichment`），在大纲筛选与信息增量校验（`gain_proof`）中强制保留并引用；
-    - 通用官媒/法规百科参考页（如标准说明、通用常识页）：**仅当新闻事实确涉法规/测试标准/接口口径边界时才按需引入，且抽取上限收紧为 `≤ 3` 条**（提示词跳过 selection screen，告知官方页不会点名突发事件中的品牌/型号，按技术类别独立改写决定性规则），绝不让通用常识撑出一个完整“官媒科普尾巴 H2”。**大纲筛选与 `gain_proof` 校验只强绑一手事件源与独立第二报道，解除对通用百科的强绑定**；高密度一手/官方硬新闻（如 `selection_score >= 75` 且主源独立事实充沛）凭多条主源事实交叉综合即可放行并交由独立终审把关，根治“上游强贴通用百科 → 下游终审当 `generic_filler` 枪毙”的高拒稿死循环。
+    - 通用官媒/法规百科参考页（如标准说明、通用常识页）：**仅当新闻事实确涉法规/测试标准/接口口径边界时才按需引入，且抽取上限收紧为 `≤ 3` 条**（提示词跳过 selection screen，告知官方页不会点名突发事件中的品牌/型号，按技术类别独立改写决定性规则），绝不让通用常识撑出一个完整“官媒科普尾巴 H2”。**大纲筛选与 `gain_proof` 校验只强绑一手事件源与独立第二报道，解除对通用百科的强绑定**；**仅限 A 级一手官方公告/高密度原始硬新闻**（如 `selection_score >= 75` 且主源独立事实充沛）可凭多条主源事实交叉综合直接放行交终审把关（**C 级单一二手媒体转述若无外部一手/数据/多源增量仍须严格遵循 SOP 1.1 淘汰不做独立页**），根治“上游强贴通用百科 → 下游终审当 `generic_filler` 枪毙”的高拒稿死循环。
 - **选题均衡与跨天防撞题**：
   - **主域名 + 单品牌日上限**：除单源日上限外，调度层增设**主域名日上限（建议 ≤ 3）**与**单品牌/核心实体日上限（建议 ≤ 3）**，对同日已覆盖品牌移除热门实体加权，防头部品牌与高频单一源吞占全站产能；
   - **非锁定源软栏目限流**：对 `lock_category = false` 的综合源在派发前做轻量规则软归类计数，超单栏日配额时降权后置（配额未满再回补）；
@@ -85,9 +85,9 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 
 ### 积木 2：事实诚信与防泄露（跨站通用铁律）
 
-1. **零编造硬线**：禁止编造数字、日期、引语、人名、机构或事件；无依据的泛化 `"100%"` 一律禁用（改用 `in full / completely`）。科普虚构算例必须包在 `<aside class="example">…</aside>` 中与正文数字核对隔离。
+1. **零编造与绝对化/政策状态硬线（SOP 4.3 & 9.1）**：禁止编造数字、日期、引语、人名、机构、因果或事件；严禁无证据的绝对化判断（`first / largest / only / historic`）与夸大政策状态（严禁把“提议/评审/咨询中”写成“已批准/已实施”，尤其标题与正文必须一致）；无依据的泛化 `"100%"` 一律禁用（改用 `in full / completely`）。科普虚构算例必须包在 `<aside class="example">…</aside>` 中与正文数字核对隔离。
 2. **禁止第一人称实测/亲历**：禁用 `we / our team / our editors / I` + `tested / drove / analyzed / interviewed / measured`。
-3. **去助手味 / 防指令泄露**：绝不出现 `fact sheet`、`provided/supplied data`、`supplied here`、`provided here`、`the input`、`summary box`、`the analysis below` 等字眼；次要信息缺失直接省略，不要解释“资料未提供某细节”。
+3. **去助手味 / 防指令泄露 / 未知信息边界（SOP 4.2 自动化纠偏）**：绝不出现 `fact sheet`、`provided/supplied data`、`supplied here`、`provided here`、`the input`、`summary box`、`the analysis below` 等字眼。SOP 要求不推测补齐未知信息，但在自动化生产中**严禁把细节缺失写成高频元评论或否定留白式 H2**（如 `"the report does not specify…"`、`"...without test results"`）：仅当核心限制/未定状态（如尚未获批或未公布生效期）缺失会误导读者时，以正面陈述已确认边界或精炼说明一次，其余次要缺口一律静默省略。
 4. **去原站残留 & 处理源文矛盾**：不照搬 `we covered`、`our newsletter`、`subscribe`、`read more`；源文内部前后数字矛盾时采信正文主体表述，明显错误的单位直接省略，**绝不评论矛盾本身**。
 5. **合规前置**：站点敏感词黑名单（`avoidTerms`）与 YMYL 红线直接写入 `system`，避免模型在补充背景时自发写出违禁词、付完 token 费才被门禁拦截。
 
@@ -207,4 +207,4 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 ## 六、高价值 / YMYL 单篇精编工作包（人机协作模式）
 
 日常批量资讯走上述自动化流水线；对于**高风险 YMYL（金融产品、投资建议、重大监管/安全/医疗/未决指控）或核心 Pillar 长文**，不建议无人值守自动直发，可按 SOP 分阶段产出可审查中间稿并由人工打开核对一手链接后发布：
-1. `01_topic_assessment`（选题 100 分评分与增量机会）→ 2. `02_source_register`（A/B/C/D 来源分级与可打开 URL）→ 3. `03_fact_sheet`（五类事实表 + 冲突/未知清单）→ 4. `04_seo_brief`（搜索意图、SERP 前 5–10 差距与大纲）→ 5. `05_draft` → 6. `06_fact_check`（逐句风险表：Critical/High/Medium/Low）→ 7. `07_publish_scorecard`（100 分终审决策卡与人工签发）。
+1. `01_topic_assessment`（选题 100 分评分与增量机会）→ 2. `02_source_register`（A/B/C/D 来源分级与可打开 URL）→ 3. `03_fact_sheet`（五类事实表 + 冲突/未知清单）→ 4. `04_seo_brief`（搜索意图、关键词与 SERP 前 5–10 差距）→ 5. `05_article_outline`（文章角度与 H2/H3 大纲）→ 6. `06_draft`（AI 初稿）→ 7. `07_fact_check`（逐句风险表：Critical/High/Medium/Low）→ 8. `08_final_article`（终稿与页面 SEO 元素）→ 9. `09_publish_scorecard`（100 分终审决策卡与人工签发）→ 10. `10_performance_review`（7/28/90 天数据复盘，完整对齐 SOP 附录 A/B）。
