@@ -76,7 +76,7 @@ tar --no-same-owner -xzf docs/site-snapshot.tar.gz -C "$VERIFY"
    - 上传至 `webdeploy:/tmp/<domain>-snapshot.tar.gz`。
 2. **`webdeploy` → 目标业务机**（自动 SFTP 原子写入 + 远端 SHA256 校验，成功后自动删掉 `webdeploy` 中转包）：
    ```bash
-   cd /www/wwwroot/h5devops.top && php artisan website:upload \
+   cd /www/wwwroot/h5devops.top && php artisan ops:upload \
      --domain=<域名> \
      --from=/tmp/<domain>-snapshot.tar.gz \
      --to=/tmp/<domain>-snapshot.tar.gz \
