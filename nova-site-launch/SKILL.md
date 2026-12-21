@@ -22,9 +22,20 @@ description: 将本地已采集/生成的 Laravel 内容站数据库与图片快
 1. **确认本地仓库干净且已推送**：
    - 检查目标业务站（默认 `~/project/<slug>`）`git status -s`、`git log -1 --oneline` 与 `origin/master` 同步；
    - 全库确认无历史硬编码域名残留（如 `CanonicalUrl`、`User-Agent`、`.env.example` 应读 `config('app.url')`）。
-2. **确认 `webdeploy` 已建站且代码最新**：
-   - 经 `ops:debug --domain=<域名>` 查站点状态为 `running`、服务器活跃、目标目录 `/www/wwwroot/<域名>` 已部署最新提交。
-   - 提示/确认已在 **`webdeploy` 网站详情 → 【概览】 → 维护模式** 点开维护模式（**无需删除 DNS 记录**！公网与 Googlebot 收到 HTTP 503，不收录不降权；本人凭本页专属预览链接可正常验收）。
+2. **确认 `webdeploy` 已建站且自动确保维护模式已开启（免删 DNS）**：
+   - 经 `ops:debug --domain=<域名>` 查站点状态为 `running`、服务器活跃、目标目录 `/www/wwwroot/<域名>` 已部署最新提交；
+   - **自动检测并在未开启时开启维护模式**：在 `webdeploy` 查 `websites.maintenance_enabled`（勿只手跑目标机 `artisan down`，以免平台【概览】状态与预览链接脱节）：
+     ```bash
+     cd /www/wwwroot/h5devops.top && php artisan tinker --execute='
+     $w = App\Models\Website::where("domain", "<域名>")->where("status", "!=", "deleted")->firstOrFail();
+     if (! $w->maintenance_enabled) {
+         $secret = app(App\Services\WebsiteMaintenance::class)->enable($w);
+         echo json_encode(["action" => "enabled", "preview_url" => "https://{$w->domain}/{$secret}"]);
+     } else {
+         echo json_encode(["action" => "already_enabled", "preview_url" => $w->maintenance_secret ? "https://{$w->domain}/{$w->maintenance_secret}" : null]);
+     }'
+     ```
+     - 若返回 `enabled` 或 `already_enabled`，记下 `preview_url` 在最终回复中交给用户验收；**全程保持维护模式**，绝不擅自执行 `up` 或删改 DNS。
 
 ---
 
@@ -93,11 +104,14 @@ tar --no-same-owner -xzf docs/site-snapshot.tar.gz -C "$VERIFY"
 
 ## 五、回环实测验收（不依赖公网 DNS）
 
-通过 `curl --resolve <域名>:443:127.0.0.1 -k -sS`（或如已开维护模式，先校验无暗号返回 `503`、再带暗号确认预览正常）：
+通过 `curl --resolve <域名>:443:127.0.0.1 -k -sS` 完成维护态隔离 + 绕行预览双验证：
 
-- 公开首页、栏目页、抽样文章详情页、WebP 配图：返回 `200`（未开维护模式时）；
-- 抽样 `draft` 库存文章详情页：返回 `404`；
-- `/sitemap.xml` 与 `/admin/login`：正常响应（并核对 `<loc>` 数量与 `robots` meta）；
+- **公网隔离确认**：不带 Cookie 请求 `https://<域名>/` 必须返回 **`503`**（确认 Googlebot 与公网访客抓不到半成品）；
+- **绕行预览验收**：先 `curl -c /tmp/cj -L ... "https://<域名>/<secret>"` 获取绕行 Cookie，再带 `-b /tmp/cj` 核对：
+  - 公开首页、栏目页、抽样文章详情页、WebP 配图：返回 **`200`**；
+  - 抽样 `draft` 库存文章详情页：返回 **`404`**；
+  - `/sitemap.xml` 与 `/admin/login`：返回 **`200`**（并核对 `<loc>` 数量与 `robots` meta）；
+  - 验证完立即 `rm -f /tmp/cj`；
 - 核对 `storage/logs/laravel.log` 无新增报错、cron 文件已恢复。
 
 ---
