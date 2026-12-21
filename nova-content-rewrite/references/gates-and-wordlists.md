@@ -16,18 +16,22 @@
 | 站内近期 8-gram 自重复 | `self_shingle8` | `0.08` (8%) | 是 | 对比同栏目/同标签近 30 天最多 100 篇正文 |
 | 站内近期标题相似度 | `site_title_similarity` | `80` | 是 | 写前预筛可用 70（成本低），写后门禁用 80（防误拒浪费） |
 | 前置素材最小词数 | `min_source_words` | `350`（配合动态篇幅） | 采集前拦截 | 从旧 `600` 下调，防 450–550 词高密度快讯/公告被误杀；综合媒体源 `lock_category = false` |
-| 叙事正文字数下限 | `dynamic wordBudget` | `news` `<14` 主事实 `400/520`（`revisable = 300`），`>=14` 主事实 `500/650`（`revisable = 350`），全局防薄页 `MIN_WORDS = 400`；无规格科普 `550/650/700`（target `700/800/900`）；多规格对比 `800–900` | 否（低于可修线硬拒） | `inverted_brief` 使用专属 2–3 节新闻倒金字塔大纲（5 套轮换，严禁错套科普指南骨架）；科普无规格且 `<=22` 事实硬裁剪至 ≤3 节，写稿 `min_words` 加 **+50** 余量；官方补强须跳过 selection screen、按技术类别抽 `2–6` 条（上限 `8`，日志 `stage = enrichment`），严禁全站一刀切硬凑 1000+ 词 |
-| 选题准入评分 | `selection_score` | `>= 65`（`65–79` 须有外部增量，`>= 80` 优先） | 写前淘汰 | `< 65`、纯单一二手观点或 `65–79` 单源无官方/数据/多源增量时跳过；`EXTRACT` 低分仍保留 `section` 防日志失明 |
-| 缺料元评论 / 二手元引用 | `MISSING_INFO_META` | 命中 `>= 1` 即拦 | 是（纯轻量措辞允许 ≤2 次） | 初稿出现 1 处即拦截，勿设 2 留到修订后炸雷；Writer/Reviser 附正面改写示范，防把一条否定句改写成另一条 |
+| 叙事正文字数下限 | `dynamic wordBudget` | `news` `<14` 主事实 `400/520`（`revisable = 300`），`>=14` 主事实 `500/650`（`revisable = 350`），全局防薄页 `MIN_WORDS = 400`；无规格科普 `550/650/700`（target `700/800/900`）；多规格对比 `800–900` | 否（低于可修线硬拒） | `inverted_brief` / `impact_analysis` 支持 `lead_html` 导语 + 非对称 H2（禁用 `section_word_target` 机械均分）；快讯使用专属 2–3 节新闻倒金字塔大纲（5 套轮换）；科普无规格且 `<=22` 事实硬裁剪至 ≤3 节，写稿 `min_words` 加 **+50** 余量；官方补强严格区分一手事件源（`2–8` 条）与通用法规百科（仅涉口径边界时按需引入且 `≤ 3` 条，大纲与 `gain_proof` 不强绑通用百科），严禁全站硬凑 1000+ 词 |
+| 选题准入评分 | `selection_score` | `>= 65`（`65–79` 须有外部增量，`>= 80` 优先） | 写前淘汰 | `< 65`、纯单一二手观点或 `65–79` 单源无一手/数据/多源增量时跳过（高密度一手/官方硬新闻如 `>= 75` 且主源独立事实充沛可放行并交终审把关）；`EXTRACT` 低分仍保留 `section` 防日志失明 |
+| 选题均衡与跨天防撞题 | `host_cap / brand_cap / cooldown` | 主域名 `≤ 3`/日、单品牌 `≤ 3`/日、同品牌+专有词冷却 `7` 天 | 写前调度 | 非锁定综合源做派发期软栏目限流（未满回补）；抓全文前做标题+摘要语义预筛；科普候选池按 `type` 交替轮询，禁 `orderBy('id')` 顺序消费 |
+| 分阶段采样参数 | `temperature / frequency_penalty` | 抽取/终审/规划 `0.2`；生成 `0.55` + `fp 0.15`；修订/元数据 `0.35` | 网关配置 | 打破全阶段单一低温导致的句式收敛，环境变量可配；`system` 保持逐字节静态保缓存 |
+| 缺料元评论 / 二手元引用 | `MISSING_INFO_META` | 命中 `>= 1` 即拦 | 是（轻量措辞允许 ≤2 次） | 初稿出现 1 处即拦截，勿设 2 留到修订后炸雷；Writer/Reviser 附正面改写示范，防把一条否定句改写成另一条 |
+| 元报道腔与转述动词密度 | `META_OUTLET` / `attribution_density` | `the outlet/publication` `>= 1`；归因动词 `> 3.5/百词且 ≥ 14 次` 或同段连续 3 句归因起手 | 是（轻量措辞允许 ≤2 次） | 克制阈值防误杀：同源单节首句交代归因后用自然叙述句承接 |
+| 否定留白式 H2 / 机械决策收尾 | `negative_h2` / `formulaic_closer` | 单篇否定式 H2 `>= 2`；末段 `For buyers/owners...` 且近 5 篇已发 `>= 2` 篇同款 | 是（轻量措辞允许 ≤2 次） | H2 须正面概括本节核心事实；末段收尾仅在近期已高频集中时触发，防单篇误杀 |
 | 单篇同 8-gram 重复 | `self_repeat_8gram` | `< 3` 次（剔除 `<table>`） | 是 | 仅扫叙事正文（防汇总表误杀），专抓跨段复读车速/费率/版本清单 |
-| 独立终审硬门槛 | `accuracy / attribution / information_gain` | `>= 4` / `>= 3` / `>= 3`（0–5 分） | 独立 `$verifyRevised` ≤1 次，`critical` 硬拒 | 拆分 `$gateRevised`（常规 ≤1；仅剩轻量措辞且词数达标、无数字/原创硬伤时允许 ≤2）与 `$verifyRevised`（严格 ≤1）防初稿小修饿死终审；`risk_level` 为 `high/critical` 不自动放行 |
-| 导语长度区间 | `dek_min` / `dek_max` | `110` / `170` | 是 | 提示词给更窄区间 `120–145`，留出上下容差 |
-| 标题长度异常 | `title` 字符数 | `20–110` | 是 | 提示词要求 `50–70` |
+| 独立终审硬门槛 | `accuracy / attribution / information_gain` | `>= 4` / `>= 3` / `>= 3`（0–5 分） | 独立 `$verifyRevised` ≤1 次，`critical` 硬拒 | 拆分 `$gateRevised`（常规 ≤1；仅剩轻量措辞且词数达标、无数字/原创硬伤时允许 ≤2）与 `$verifyRevised`（严格 ≤1）；纯元数据问题（如标题支撑/标题句式撞车/摘要超界）允许走 **3 选 1 轻量修复**不阻断整篇；`risk_level` 为 `high/critical` 不自动放行 |
+| 导语长度区间 | `dek_min` / `dek_max` | `110` / `170` | 是（元数据修复） | 提示词给更窄区间 `120–145`，留出上下容差，避免因略超字数拒掉整篇 |
+| 标题长度与句式集中 | `title` / `avoid_title_patterns` | `20–110` 字符（推荐 `50–70`）；近期高频句式超线触发改写 | 是（3 选 1 元数据修复） | 近 15 篇冒号式、`"How "` 开头或同一高频动词（`Adds/Targets/Reports/Offers`）占比超线时，仅触发单次轻量标题 3 选 1 改写，不重跑正文 |
 | 套话最大命中数 | `filler_max_hits` | `3` | 是 | ≥ 3 处触发 Reviser，重点清理集中式套话 |
 | 空泛段落占比（新闻） | `vague_paragraph_share` | `0.30` (30%) | 是 | ≥40 词段落中无数字、无专名且无归因的比例 |
 | 骨架 H2 原文照抄 | `template_h2` | `0` | 是 | 将 `structures` 模板标题小写归一化集合与正文 `<h2>` 精确比对，命中即要求按真实实体重写 |
-| 单源专题衍生上限 | `max_per_source` | 同栏 `≤ 2` / 全站 `≤ 4` | 规划前拦截 | 统计 `pending + queued + published` 中单条 `reference_url` 出现次数，超限即移出候选池防同源灌水 |
-| 结构底线 | 缺 `<h2>` / 缺合规来源 / 幻觉 `[[DATA:n]]` | — | 否（硬拒） | 包含 `<h1>`、H3 在 H2 前、漏 `[[DATA:n]]`、科普缺表/示例属**可修** |
+| 单源专题衍生上限 | `max_per_source` | 同栏 `≤ 2–3` / 全站 `≤ 4` | 规划前拦截 | 统计 `pending + queued + published` 中单条 `reference_url` 出现次数，超限即移出候选池；科普写稿优先仅抓选题指定 URL |
+| 结构底线与 `<p>` 防护 | 缺 `<h2>` / 缺合规来源 / 幻觉 `[[DATA:n]]` / 零 `<p>` 裸文本 | — | 缺 `<h2>`/来源/幻觉块硬拒；裸文本组装层自动包 `<p>` + 门禁兜底 | 组装 `lead_html` 与各节 `body_html` 时按 `\R{2,}` 自动把裸文本包进 `<p>…</p>`；包含 `<h1>`、H3 在 H2 前、漏 `[[DATA:n]]`、科普缺表/示例属**可修** |
 
 **不可少的三项原创度前置处理**：
 1. **官方机构与标准全称归一 / `exempt_phrases`**：在分词计算 5-gram、8-gram 与最长公共串前，将领域官方机构与标准全称统一归一为简称（如 `National Highway Traffic Safety Administration` → `NHTSA`、`Environmental Protection Agency` → `EPA`、`Department of Energy` → `DOE`、`Insurance Institute for Highway Safety` → `IIHS`、`Federal Motor Vehicle Safety Standards` → `FMVSS`、`Alternative Fuels Data Center` → `AFDC`、`National Electric Vehicle Infrastructure` → `NEVI`、`North American Charging Standard` → `NACS`、`Society of Automotive Engineers` → `SAE`）或用 `exempt_phrases` 替换成单 token，防止正常引述官方机构/法规全称被判抄袭。
@@ -92,12 +96,23 @@
 'measure different(?:\s+\w+){0,2}\s+things',
 ```
 
-### 第六层：AI 律师腔缺料元评论与二手报告元引用（阈值 = `1`）
+### 第六层：AI 律师腔缺料元评论与新式合规免责八股（轻量块级门禁）
 
 ```php
-// 命中 >= 1 次即拦截（初稿阶段彻底清理）
+// 1. 缺料元评论与二手报告元引用（命中 >= 1 次即拦截）
 private const MISSING_INFO_META = '/\b(?:the\s+reported\s+(?:details|facts|figures|information)\s+do(?:es)?\s+not|the\s+available\s+(?:information|data|details|facts|figures|report)\s+do(?:es)?\s+not|the\s+cited\s+(?:information|data|figures|report|source|study)|(?:the|this|that)\s+(?:available\s+|cited\s+|reported\s+)?(?:report|information|data|source)\s+(?:do(?:es)?\s+not|doesn\'t|describes|identifies(?:[^.!?]|\.\d){0,80}\bbut\s+do(?:es)?\s+not)|(?:they|it|these\s+(?:figures|details|numbers|results)|those\s+(?:figures|details|numbers|results))\s+do(?:es)?\s+not\s+(?:establish|isolate|quantify|prove|explain|specify|indicate|show))\b/i';
+
+// 2. 元报道指代腔（命中 >= 1 次即拦截，要求直呼具体媒体/机构名）
+private const META_OUTLET = '/\bthe\s+(?:outlet|publication)\b/i';
+
+// 3. 否定留白式 H2（单篇命中 >= 2 个 H2 时拦截）
+private const NEGATIVE_H2 = '/,\s*not\s+\w|\b(?:is|are)\s+not\s+(?:a|an|the)?\s*\w|\b(?:without|no|unconfirmed)\b/i';
+
+// 4. 机械读者决策框收尾（仅当近 5 篇已发稿中已有 >= 2 篇同款末段时触发轻量修订）
+private const FORMULAIC_CLOSER = '/^For\s+(?:US\s+|U\.S\.\s+)?(?:buyers|owners|drivers|shoppers|fleets|consumers|investors|readers)\b/i';
 ```
+
+**归因动词密度检测（克制阈值防误杀）**：统计叙事正文（剔除 `<table>`）中常见报道动词（`says/said/reports/reported/notes/noted/states/stated/adds/added/claims/claimed/describes/described/identifies/identified`）出现频次，仅当 **每百词 > 3.5 次且总数 ≥ 14 次**，或**同一段落内连续 3 句以归因句式起手**时才触发轻量措辞块级修订。
 
 ### 第四层：自我引用式内链句（正则拦截，按站点名参数化）
 
@@ -210,9 +225,13 @@ $refusalMarkers = [
 | `template_tone`（模板腔） | `Rewrite template-sounding headings, openings or transitions into direct, specific prose.` |
 
 | `missing_info_meta`（缺料元评论） | `Remove meta-commentary on missing source details ("{matched}"); omit absent details cleanly and state only the verified scope.` |
+| `meta_outlet`（元报道腔） | `Replace abstract source references ("the outlet" / "the publication") with the specific named agency, company or news organization, or state the verified fact directly.` |
+| `attribution_density`（转述动词扎堆） | `Reduce repetitive reporting verbs ("says/reports/notes"): establish the source once at the start of the paragraph or section, then state confirmed details in direct prose.` |
+| `negative_h2`（否定留白式 H2 扎堆） | `Rewrite negative-disclaimer <h2> headings ("{headings}") into affirmative, fact-led headings stating what the section covers.` |
+| `formulaic_closer`（机械读者决策收尾） | `Replace the stock "For buyers/owners/shoppers…" closing sentence with a concrete verified milestone, condition or technical detail from the facts.` |
 | `repeat_8gram`（单篇反复复读） | `The same phrase or data point is repeated 3+ times across narrative sections; state each figure or caveat once and replace later repetitions with distinct supported details.` |
 
-**Reviser 双配额与词数双向护栏**：拆分 `$gateRevised`（常规 `≤1`；当正文词数 `>= floor`、无未核实数字与原创度重叠、仅剩 `MISSING_INFO_META / STOCK_PHRASES / PROMPT_LEAK / BOILERPLATE_OPENING / VAGUE_ATTRIBUTION` 等轻量措辞问题时，允许至多 `2` 次定向块清理）与 `$verifyRevised`（严格 `≤1`）；接受修订稿的条件写为 `new_words >= max(min_words, floor(old_words * 0.90))`（不要硬写 `>= old_words`）；修 `repetition / low_value` 且已达标时，传给 Reviser 的 `target_words` 封顶为 `max(floor, min(target, current_words))` 防反向越修越长，同时透传 `current_words` 防改写跌穿底线。
+**Reviser 双配额、纯元数据 3 选 1 与词数双向护栏**：拆分 `$gateRevised`（常规 `≤1`；当正文词数 `>= floor`、无未核实数字与原创度重叠、仅剩 `MISSING_INFO_META / META_OUTLET / attribution_density / negative_h2 / formulaic_closer / STOCK_PHRASES / PROMPT_LEAK / BOILERPLATE_OPENING / VAGUE_ATTRIBUTION` 等轻量措辞问题时，允许至多 `2` 次定向块清理）与 `$verifyRevised`（严格 `≤1`）；纯元数据问题（如标题支撑、标题句式撞车或 `dek` 超界）放行至独立 `metadata` 3 选 1 轻量修复，不丢弃已通过正文；接受修订稿的条件写为 `new_words >= max(min_words, floor(old_words * 0.90))`（不要硬写 `>= old_words`）；修 `repetition / low_value` 且已达标时，传给 Reviser 的 `target_words` 封顶为 `max(floor, min(target, current_words))` 防反向越修越长，同时透传 `current_words` 防改写跌穿底线。
 
 ---
 
@@ -221,11 +240,12 @@ $refusalMarkers = [
 每次巡检（建议按最近 100–200 篇或近 30 分钟窗口切片）核对以下 5 项：
 
 1. **高频 4-gram**：剔除站点正常机构专名后，单类模板化 4-gram 在抽样文章中的出现比例应 **< 5%**；若某新短语突然出现在 > 10% 文章中，立即列入 `filler` 词表与 Prompt 禁令。
-2. **标题与结构多样性**：
+2. **标题、H2 与新式八股多样性**：
    - `"X: Y"` 冒号式标题占比建议 **≤ 20%**；
    - `"How to…"` 占比建议 **≤ 20%**；
-   - 直陈式标题占主体（**≥ 60%**）。
-3. **篇幅、要点/FAQ 与去模具分布**：叙事字数应随事实密度自然拉开（如 550–1400 词，避免 90% 扎堆单一区间）；`short_answer / quick_answer`、`faq`、`<table>`、`<aside>` 按搜索意图自然出现（严禁全站 100% 标配同一套三件套或 `faq` 锁死 4 条）。
+   - 直陈式标题占主体（**≥ 60%**），且单一高频标题动词（如 `Adds/Targets/Reports/Offers`）不得长期垄断；
+   - 否定留白式 H2（`X, not Y`）、元报道腔（`the outlet/publication`）与末段 `For buyers/owners...` 占比应维持低位（建议 **< 15%**）。
+3. **篇幅、节奏与结构签名去模具分布**：结合落库的 `search_intent / article_format / structure_signature` 检查——叙事字数应随事实密度自然拉开（如 500–1400 词，避免 90% 扎堆单一区间）；新闻/分析须具自然导语（严禁全站 100% 无导语 `<h2>` 起手）；各 H2 节长自然起伏（警惕 CV < 0.20 的等权切块）；纯 `<h2>+<p>` 文字墙占比不宜长期超过 **60%**；`short_answer / quick_answer`、`faq`、`<table>`、`<aside>` 按搜索意图自然出现（严禁全站 100% 标配同一套三件套或 `faq` 锁死 4 条）。
 4. **跳过与拒稿归因**：
    - `insufficient_facts` / `low_selection_value` 突增 → 排查信源是否普遍薄内容或纯二手转载，优先替换一手/高质源而非降门槛；
    - 泄露类拒稿突增 → 排查 `PROMPT_LEAK` 是否误杀行业常规词；

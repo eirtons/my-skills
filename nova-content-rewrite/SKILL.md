@@ -24,7 +24,16 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 不要把抓到的每条新闻都默认写成独立 SEO 页面，也**不要把 9 步人工 SOP 原样全自动串行跑日常稿**（token 成本涨 4–6 倍，且 AI 自称“已核实”不等于真实核实）。在 `FactExtractor` 同一次调用中零增量成本完成准入评估：
 
 - **前置素材词数与综合源解耦**：启用动态篇幅后，前置素材字数门槛须同步从 `600` 降为 **`350`**（防止 450–550 词高密度快讯/官方公告未进 AI 就被误杀）；综合新闻媒体源必须 `lock_category = false`（让 AI 按二级栏目准确归类，严禁把综合源锁死在单一栏目）。
-- **`EXTRACT` 区分“超栏目”与“低分/淘汰”，并隔离官方补强（`enrichment`）规则与条数**：仅当主题不属于任何允许栏目或无实质内容时才置 `section: null`；属于栏目但分低时保留匹配 `section` 与真实 `selection_score / decision`（防止日志全部吞成 `out_of_scope` 失明）。含具体事件/技术/政策数据的客观单源新闻按 `65–79` 正常抽事实卡，交后端补证（官方页 / FRED / SEC / 规格库）后再终判“单源无增量是否跳过”，不要让 `EXTRACT` 在看不到后端数据前盲目提前 `skip`。新闻官方补强调用传 `minFacts: 2, maxFacts: 8`（独立科普仍维持 `>= 8`）且日志 `stage` 记为 `enrichment`（不与主选题 `evidence` 混淆），提示词必须**显式要求跳过 selection screen**、**明确告知官方参考页（DOE/EPA/IIHS 等）不会点名新闻中的具体品牌/车型或突发事件**，按新闻所属**技术类别**抽 **2–6 条（上限 8 条）**机制/标准/法规背景并要求每条 `claim` 独立改写（不连抄 6+ 普通词），既防止仅 2–7 条高度相关官方事实被误杀或因“未提车企名”判 `skip` 归零，也防止一次灌入 20–30 条离题条款撑爆词数门槛。
+- **`EXTRACT` 区分“超栏目”与“低分/淘汰”，并隔离一手事件补强与通用官媒百科**：
+  - 仅当主题不属于任何允许栏目或无实质内容时才置 `section: null`；属于栏目但分低时保留匹配 `section` 与真实 `selection_score / decision`（防止日志全部吞成 `out_of_scope` 失明）。含具体事件/技术/政策数据的客观单源新闻按 `65–79` 正常抽事实卡，交后端补证后再终判“单源无增量是否跳过”，不要让 `EXTRACT` 在看不到后端数据前盲目提前 `skip`。
+  - **严禁把通用官方百科当成无条件补强回退**：外部补强必须严格区分**一手事件源/独立第二报道（`event_source = true`）**与**通用官媒/法规百科参考页（`event_source = false` / `background_reference = true`）**。
+    - 一手事件文档或独立第二报道：抽 `2–8` 条（日志 `stage = enrichment`），在大纲筛选与信息增量校验（`gain_proof`）中强制保留并引用；
+    - 通用官媒/法规百科参考页（如标准说明、通用常识页）：**仅当新闻事实确涉法规/测试标准/接口口径边界时才按需引入，且抽取上限收紧为 `≤ 3` 条**（提示词跳过 selection screen，告知官方页不会点名突发事件中的品牌/型号，按技术类别独立改写决定性规则），绝不让通用常识撑出一个完整“官媒科普尾巴 H2”。**大纲筛选与 `gain_proof` 校验只强绑一手事件源与独立第二报道，解除对通用百科的强绑定**；高密度一手/官方硬新闻（如 `selection_score >= 75` 且主源独立事实充沛）凭多条主源事实交叉综合即可放行并交由独立终审把关，根治“上游强贴通用百科 → 下游终审当 `generic_filler` 枪毙”的高拒稿死循环。
+- **选题均衡与跨天防撞题**：
+  - **主域名 + 单品牌日上限**：除单源日上限外，调度层增设**主域名日上限（建议 ≤ 3）**与**单品牌/核心实体日上限（建议 ≤ 3）**，对同日已覆盖品牌移除热门实体加权，防头部品牌与高频单一源吞占全站产能；
+  - **非锁定源软栏目限流**：对 `lock_category = false` 的综合源在派发前做轻量规则软归类计数，超单栏日配额时降权后置（配额未满再回补）；
+  - **7 天跨天防撞题预筛**：抓取全文前增加 **7 天同品牌 + 专有词/版本词** 冷却检查，并复用站内覆盖/语义索引对“标题+摘要”做低成本预筛，拦截同事件连续多天重复成稿；
+  - **数据/科普选题按 `type` 轮询**：候选池禁用 `orderBy('id')` 顺序消费（易塌缩为单一 `evergreen` 形态），改为按 `type`（如 `comparison / ranking / model_year / glossary / evergreen`）交替轮询。
 - **100 分准入评分（6 维度）**：主题相关性 15 / 事件明确度 15 / 来源可靠性 25 / 搜索意图 15 / 可增信息价值 20 / 时效窗口 10。
   - **< 65 分或 `decision = skip`**：直接跳过，不进入写稿；
   - **65–79 分（需补齐薄弱项）**：单一二手来源若未能补到官方参考页、外部统计数据（如 FRED/SEC/车型规格库）或第二独立来源，**直接跳过不做独立 SEO 页面**；
@@ -48,7 +57,11 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 
 **时效与网关约定**：
 - **防 Replicated Content 红线**：优先一手信源并结合代码计算的数据对比块；新 RSS 改写站只发布近 7 天事件，**严禁倒填历史发布日期**。
-- **统一 AI 改写网关**：站点 AI 改写统一走自建 Magpie 网关 `https://magpie.h5devops.top`（路由组 `rewrite-default`，部署在 `webdeploy:/www/docker/magpie`，本地源码 `~/novacode/magpie-deploy`），旧网关 `aigw` 已停用。多站并行运营时，建议按站点在网关配置差异化模型路由或温度，避免跨站共用同一默认模型嗓音。换网关迁移文件须写死目标值（更新脚本先 `migrate` 后 `optimize:clear`），`.env.example` 不要显式覆盖网关变量。
+- **统一 AI 改写网关与分阶段采样**：站点 AI 改写统一走自建 Magpie 网关 `https://magpie.h5devops.top`（路由组 `rewrite-default`，部署在 `webdeploy:/www/docker/magpie`，本地源码 `~/novacode/magpie-deploy`），旧网关 `aigw` 已停用。多站并行运营时，建议按站点在网关配置差异化模型路由，避免跨站共用同一默认嗓音；**单站内部必须分阶段配置采样参数**（禁止全链路锁死同一低温导致句法高度收敛）：
+  - 抽取 / 终审 / 规划 / 竞争评估：**`temperature ≈ 0.2`**（保 JSON 契约稳定与核查严谨）；
+  - 正文生成：**`temperature ≈ 0.55`** + 轻度 **`frequency_penalty ≈ 0.15`**（环境变量可配，提升句式与选词自然度）；
+  - 修订 / 元数据候选：**`temperature ≈ 0.35`**（既能改出新句式又稳守事实边界）。
+  换网关迁移文件须写死目标值（更新脚本先 `migrate` 后 `optimize:clear`），`.env.example` 不要显式覆盖网关变量。
 
 ---
 
@@ -68,6 +81,7 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 - `emphasize`：该领域必须保留并展开的核心事实/维度（3–4 条）
 - `avoid`：该领域禁止出现的视角、推测或高危表述（如金融禁荐股、健康禁诊断、汽车禁混淆 EPA/WLTP 测试标准）
 - `tone`：标题与正文语气
+- **分频道静态编辑人设**：多频道站点在 `system` 中静态定义各一级频道的差异化编辑视角与语气（保持 `system` 逐字节静态以保 Prompt Cache），通过 `user.section` 激活对应人设，避免技术、实操与行业快讯全站同腔。
 
 ### 积木 2：事实诚信与防泄露（跨站通用铁律）
 
@@ -87,6 +101,11 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
      - `comparison`（规格/方案对比）：**仅当具备多实体结构化数据（`$specCount >= 2`）时才强制走 `spec_comparison`（必含定制列头 `<table>`）**；无结构化规格的概念对比回落 `impact_analysis`（表格可选，严防模型无数据硬凑无关表格）；
      - `how_to`（实操/核查指南）：`<ol>` / `<ul>` 融入正文对应小节，**严禁在最后一节追加复述前文定义与结论的“总结清单”**；
      - `explainer`（原理解读）：按需组合 `<h3>` 拆解、精简表或事实支撑的 `<aside class="example">`。
+   - **支持自然导语（`lead_html`）、禁用等权切块与打破纯文字墙**：
+     - 严禁全站 100% 无导语直接 `<h2>` 起手。Writer 输出增加可选 `lead_html`（1–2 段 `<p>`，置于首个 `<h2>` 之前），对 `inverted_brief` / `impact_analysis` 明确要求先用自然导语交代核心事件或影响，再接 1–3 个非对称 `<h2>`；
+     - **严禁向模型传入 `section_word_target` 机械均分每节字数**（实测会把各节压成 CV ≈ 0.16 的等长方块），改为按事实密度自然拉开节长（允许短节仅 1 段或简明列表）；
+     - 结合形态与事实密度向 `user` JSON 注入轻量 `layout_rhythm`（如 `compact_prose / lead_plus_bullets / subhead_breakdown / key_figures_table`，仅作节奏建议不硬凑），当存在 ≥ 3 项并行条件/步骤/参数时自然使用 `<ul>`/`<ol>`、`<h3>` 或简表，破除纯 `<h2>+<p>` 文字墙；
+     - 科普 `EXTRACT` 虽跳过 selection screen，仍须明确输出准确 `search_intent`（勿默写示例值），且 `spec_comparison` 仅限 `comparison` 意图且 `$specCount >= 2` 时启用（切勿把顺带提及多个实体的 `explainer` 强转为对比表）。
    - **骨架 H2 严禁原样照抄、快讯专属大纲与节数硬裁剪**：提示词中写明 `structure` 仅供叙事角度参考，门禁校验正文 `<h2>` 不得与骨架模板标题大小写归一化后完全一致；**`inverted_brief` 快讯必须使用专属 2–3 节新闻原生倒金字塔角度大纲（建议 5 套互不雷同轮换），严禁错套科普指南的对比/定义骨架**；科普/指南在无结构化规格（`$specCount === 0`）且 `<= 22` 条事实时，骨架硬裁剪至最多 3 节，仅 `>= 23` 条事实或 `$specCount >= 2` 才允许 4 节，彻底消灭第 4 节沦为“复读总结节”；正文与所有形态遵守**“一次原则”**（术语定义全篇只讲一次，通用核查建议最多一次，禁跨段复述同一车速/费率/版本清单）。
 2. **动态篇幅（打破固定 1000+ 词硬凑注水）**：
    - **增量优先于篇幅**：严禁把只有 8–22 条纯文本事实（`$specCount === 0`）的素材强逼模型拉长到 900–1300 词（6 轮生产实测证明：无规格硬拉千字必然诱发 4–7 次跨段车轱辘复读与律师腔注水）。
@@ -103,26 +122,33 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
    - **AI 律师腔缺料元评论与二手报告元引用（阈值直接设 `1`）**：封杀 `"the reported details do not specify"`、`"the available report identifies... but does not"`、`"it does not establish"`、`"the cited information describes"`（初稿出现 1 处即拦截清理，绝不设阈值 2 留到修订后才炸）；在 Writer 与 Reviser 提示词中附 1–2 组简短“禁写 -> 正面改写”示范（如将 `"it does not establish commercial approval"` 改为正面陈述当前许可适用范围），防止修订时把一条否定元评论改写为另一条；同时**排查并清洗 Planner / Writer 自己拼入 `reader_question` 的 `"supplied data"` / `"provided references"`**，杜绝上游自伤诱发 `PROMPT_LEAK`；
    - **防御性对冲（含复数变体）**：`"That distinction matters"`、`"do(es) not, by itself/themselves"`、`"say(s) nothing, by itself/themselves"`、`"should not be treated as"`、`"is only one part of"`、`"is not a promise that"`、`"The practical question is"`、句尾反射性 `"but it does not…"`；
    - **万能对比套句（含夹词变体）**：`"answer/serve/measure different (\w+){0,2} questions/purposes/things"`（如 `"answer different planning questions"`，正文和 H2 都禁，要求直接说明各自实际作用）；
+   - **警惕并破除“新式合规免责八股”**：早期低级套话清除后，过严的防幻觉与归因指令极易把文章反向塑造成更隐蔽的新八股——必须通过克制的归因节奏与轻量块级门禁拦截（阈值宁保守防误杀与修订死循环）：
+     1. **高频转述动词堆砌**：同源单节首句交代归因后，后续已确认事实用自然叙述句承接，严禁句句堆砌 `reports / says / notes`；门禁仅在明显超标时触发轻量措辞修订（建议基线：叙事正文每百词 `> 3.5` 次且总数 `≥ 14` 次，或同段连续 3 句归因起手）；
+     2. **元报道指代腔**：封杀 `the outlet / the publication` 等把来源当抽象文本评述的写法（阈值 = `1`），直接写机构/媒体/发布方名称；
+     3. **`X, not Y` 否定留白式 H2 扎堆**：禁止用 `...not operating permission`、`...without test results` 等否定留白做小标题，门禁拦截单篇 `≥ 2` 个否定留白式 H2（`not / no / without / unconfirmed`）；
+     4. **机械 `For buyers/owners/shoppers/drivers/fleets...` 决策框收尾**：禁止千篇一律以面向读者的免责/核查框收束；门禁仅在近期已发稿高频出现（如近 5 篇已发 ≥ 2 篇同款末段）时触发轻量修订，既打破批量雷同又避免误杀自然表达。
    - **自我引用式内链句**：`"{Site} has explained…"`、`"{Site}'s guide to…"`、`"as described in this guide to…"`、`"readers can also consider…"`（要求内链直接嵌在陈述事实的句子中，且仅链同主题）。
-5. **标题、要点与单源衍生防漂移**：
-   - **标题多样性**：明确要求优先**直陈句标题**，限制 `"Topic: What/How…"` 冒号式与 `"How to…"`（实测可将冒号式从 42% 压到 5–13%）；禁止在 prompt 示例里反向示范套路标题。
+5. **跨篇多样性闭环、标题与单源衍生防漂移**：
+   - **持久化结构元数据 + 跨篇反模式注入**：文章表落库 `search_intent`、`article_format` 与 `structure_signature`（如 `lead:1|h2:2|ul:1|table:0|faq:0`），支撑服务端轮换与巡检；写稿时向 `user` JSON 注入同栏近期 `recent_h2_samples`、全站近期 `avoid_title_patterns`（当近 15 篇中冒号式、`"How "` 开头或同一高频标题动词如 `Adds/Targets/Reports/Offers` 占比超线时动态规避）及轮换选出的 `layout_rhythm`（保持 `system` 静态保缓存）。
+   - **标题多样性与轻量 3 选 1 修复**：明确要求优先**直陈句标题**，限制 `"Topic: What/How…"` 冒号式、`"How to…"` 与单一动词句式；禁止在 prompt 示例里反向示范套路标题。当正文已过审仅标题撞车/超界或支撑校验不通过时，走 **3 选 1 轻量元数据修复**，不丢弃或重写整篇正文。
    - **H2 禁模板前缀**：禁止 `"The short answer:"`、`"Quick overview:"`、`"What it is:"`、`"Key takeaways:"`。
    - **动态条数**：`key_points` / `faq` 必须随文体和内容决定（新闻/影响分析允许 `faq = []`），勿默认凑 4 条、勿复述 `dek`。
-   - **共享参考页防串题**：多个科普选题共用同一官方参考页时，单靠写稿阶段劝阻无效，必须在**事实抽取阶段**传入当前文章 `topic`，并采用**平衡口径**（先抽与 `topic` 直接相关事实 → 再补读者必需背景规则 → 只跳过明显属其他主题段落 → 尽量 ≥10 条），兼顾贴题与抽取成功率。
-   - **单源衍生硬上限（防“一鱼五十吃”踩 AdSense 红线）**：双轨专题规划器（Planner）必须统计每条 `reference_url` 在 `pending / queued / published` 中的累计使用次数并设硬上限（建议**同栏目 ≤ 2–3 篇、跨全站 ≤ 4 篇**），达上限的旧源直接剔除候选池、宁缺毋滥；避免快速冲量期把 1 篇源文反复衍生 30–50 篇同质长文触犯 Google Scaled Content Abuse。同时传给 Planner 的 `existing_titles` 必须按**最新倒序**取（勿按 id 升序只给最早 50 条），防止冷门栏目反复撞近期标题而停产。
+   - **共享参考页防串题**：多个科普选题共用同一官方参考页时，**科普写稿阶段优先仅抓取当前选题明确指定的参考 URL**（勿整栏打包抓取），且在**事实抽取阶段**传入当前文章 `topic` 并采用**平衡口径**（先抽与 `topic` 直接相关事实 → 再补读者必需背景规则 → 只跳过明显属其他主题段落 → 尽量 ≥10 条），兼顾贴题与抽取成功率。
+   - **单源衍生硬上限（防“一鱼五十吃”踩 AdSense 红线）**：双轨专题规划器（Planner）必须统计每条 `reference_url` 在 `pending / queued / published` 中的累计使用次数并同时设**同栏目硬上限（≤ 2–3 篇）与跨栏目全站硬上限（≤ 4 篇）**，达上限的旧源直接剔除候选池、宁缺毋滥；避免快速冲量期把 1 篇源文反复衍生数十篇同质长文触犯 Google Scaled Content Abuse。同时传给 Planner 的 `existing_titles` 必须按**最新倒序**取（勿按 id 升序只给最早 50 条），防止冷门栏目反复撞近期标题而停产。
 
 ### 积木 4：严格 JSON 契约、解析容错与 Reviser 闭环
 
 1. **JSON 契约**：开启 `response_format: json_object`（替代脆弱的 `===TITLE===` 分隔符），并在提示词里写清**数组元素的键名结构**（如 `facts: [{"id", "claim", "attribution", "basis", "source_refs", "numbers"}]`），防止模型自造 `statement`/`fact`/`text` 别名。
-2. **解析层 5 项必做容错**：
+2. **解析与组装层 6 项必做容错**：
    - 剥离首尾 ` ```json ... ``` ` 代码块，失败时用 `/\{.*\}/s` 截取最外层 JSON 重解析；
+   - **裸文本 `<p>` 自动包裹防护**：组装 `lead_html` 与各节 `body_html` 时，检测未被块级标签（`<p>/<h[2-6]>/<ul>/<ol>/<table>/<blockquote>/<aside>` 等）包裹的裸文本块，按空行（`\R{2,}`）自动包裹 `<p>…</p>` 再交 HTML 清洗器统一过滤，防止模型偶发只输出 `<h2>` + 纯文本（0 个 `<p>`）导致段落切分、标题核验与广告插位整体失效；
    - `tags` 兼容模型偶发返回对象（`{"key": "sec/tag"}`），取首个字符串值，防止 `Array to string conversion`；
    - 正文 Markdown 链接 `[text](url)` 先转为 `<a href="url">text</a>`，再按 `context` 白名单剥离站外/幻觉链接（只留锚文本）；
    - `429` 限流冷却保护（如 15 分钟暂停派发）+ 写稿前/后拒答文本检测（先将弯撇号 `’` 统一为 `'` 再匹配）；
    - 记录 `input / cached / output` token 用量用于核算缓存命中率。
-3. **Reviser 双配额与词数双向护栏（5 铁律）**：
+3. **Reviser 双配额、纯元数据轻量修复与词数双向护栏（5 铁律）**：
    - 同样隔离原文；仅输入 `draft`、`issues`、事实/数据/内链与 `current_words`；
-   - **拆分为独立双配额**：`$gateRevised`（常规规则门禁 `≤1` 次；仅当正文词数已达标 `>= floor`、未命中原创度重叠与未核实数字硬伤、且仅剩轻量正则/措辞问题如 `MISSING_INFO_META / STOCK_PHRASES / PROMPT_LEAK / BOILERPLATE_OPENING / VAGUE_ATTRIBUTION` 时，允许至多 **2 次** 定向块清理，不放宽任何门禁）与 `$verifyRevised`（终审 `VERIFY` 非 `critical` 风险严格 `≤1` 次），避免初稿触发一次静态小修就把终审修订机会耗尽，也避免模型单次改写否定句再踩措辞正则导致整稿报废；`VERIFY` 返回的 `draft_excerpt` 匹配正文前须做弯直引号/连字符/空白归一化；
+   - **拆分为独立双配额 + 纯元数据不阻断整篇**：`$gateRevised`（常规规则门禁 `≤1` 次；仅当正文词数已达标 `>= floor`、未命中原创度重叠与未核实数字硬伤、且仅剩轻量正则/措辞问题如 `MISSING_INFO_META / STOCK_PHRASES / PROMPT_LEAK / BOILERPLATE_OPENING / VAGUE_ATTRIBUTION`、元报道腔、归因密度过高、否定式 H2 扎堆或重复收尾时，允许至多 **2 次** 定向块清理，不放宽任何门禁）与 `$verifyRevised`（终审 `VERIFY` 非 `critical` 风险严格 `≤1` 次），避免初稿触发一次静态小修就把终审修订机会耗尽；当正文无事实/原创/高风险硬伤，**仅剩标题支撑、标题句式撞车或摘要超界等纯元数据问题时，放行至独立 `metadata` 3 选 1 轻量修复**，不因元数据问题阻断终审或丢弃已通过正文；`VERIFY` 返回的 `draft_excerpt` 匹配正文前须做弯直引号/连字符/空白归一化；
    - 门禁每条可修 issue 须附**英文精确 `fix` 指令、具体命中的违规短语与目标数值**（如具体字符区间、触发拦截的套话/泄露词/缺料元评论/模板 H2 原文、需补充的 `[[DATA:n]]`），绝不只丢一句笼统的“Remove boilerplate”；
    - 重合句必须**重写句式与因果顺序**，禁止原地换同义词；
    - **双向词数护栏（防反向扩写 + 防删改跌穿）**：(1) 当 `issues` 含 `repetition / low_value` 且当前词数已 `>= floor` 时，将传给修订器的 `target_words` 封顶为 `max(floor, min(target, current_words))`，要求优先删减合并复读句而非反向扩写；(2) 透传 `current_words` 给修订器，在接近 `min_words` 时用等长事实改写替代被删句，校验接受阈值用 `new_words >= max(min_words, floor(old_words * 0.90))`（禁止硬写 `>= old_words`）。
@@ -136,7 +162,7 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 2. **独立终审门禁（`VERIFY`）**：规则门禁通过后，由独立审稿模型对照 `supporting_passages` 与 `specifications` 同步输出 3 项 0–5 评分与风险等级，执行 **SOP 硬门槛（覆盖总分）**：
    - `accuracy < 4`：不得发布（**校准口径**：保守的读者防误读/核查提示只要不编造数字或政策，不按事实错误扣低 `accuracy`）；
    - `attribution < 3`：不得发布；
-   - `information_gain < 3`：判 `low_value`，若修订后仍 `< 3` 直接拒稿不做独立页（**校准口径**：明确作者受 `INTEGRITY` 约束不得编造外部数字，不能因未引入源外数字就一律给 2 分；`1–2` 分专打跨段复读、泛泛背景或薄源换词，`3` 分给紧凑无注水、将给定事实/官方规则重组为清晰决策框架与核查边界的稿件，`>=3` 须填 1–3 条 `added_value`）；
+   - `information_gain < 3`：判 `low_value`，若修订后仍 `< 3` 直接拒稿不做独立页（**校准口径**：明确作者受 `INTEGRITY` 约束不得编造外部数字，不能因未引入源外数字就一律给 2 分；`1–2` 分专打跨段复读、泛泛背景/硬贴通用官媒百科或薄源换词，`3` 分给紧凑无注水的有效组织——对 `news` 凭具体事件边界、数字对比或时间线即可达标，**不强求每篇新闻结尾都硬凑“购车/用车核查框架”**，对指南/分析则看清晰决策框架与核查边界，`>=3` 须填 1–3 条 `added_value`）；
    - `risk_level` 为 `high` 或 `critical`（重大事实/安全/法律/未决指控风险）：`critical` 直接拒稿不自动修订，`high` 未解决不得自动发布。
 3. **上线校验流程**：新站或新垂类首轮先开 `gate_mode = observe`（阈值类只记录不拦截），跑通 20–50 篇真实素材校准阈值后再切 `enforce`。
 
@@ -154,8 +180,8 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 
 每新上线站点或每批量生成 **100–200 篇**后，执行一次 6 维度巡检：
 1. **高频 4-gram 扫描**：统计正文前 30 个高频 4-gram，抓出模型新冒头的隐蔽口癖、空洞开场白与模板内链句。
-2. **标题与 H2 分布**：检查冒号式 `"X: Y"` 占比（目标 ≤ 20%）、`"How to…"` 占比、首词及 H2 开头是否集中。
-3. **篇幅与组件去模具分布**：检查字数是否自然拉开（如 550–1400 词，避免 90% 扎堆窄带）、`short_answer` / `faq` / `<table>` / `<aside>` 是否随意图自然出现（严禁全站 100% 标配同一组部件或 `faq` 僵化卡在 4 条）。
+2. **标题、H2 与新式八股分布**：检查冒号式 `"X: Y"` 占比（目标 ≤ 20%）、`"How to…"` 占比、单一动词句式集中度，以及否定留白式 H2（`X, not Y`）、元报道腔（`the outlet/publication`）、末段 `For buyers/owners...` 收尾占比。
+3. **篇幅、节奏与结构签名去模具分布**：按落库的 `search_intent` / `article_format` / `structure_signature` 检查形态分布、字数是否自然拉开（如 500–1400 词，避免 90% 扎堆窄带）、无导语 `<h2>` 起手占比、纯 `<h2>+<p>` 文字墙占比、各 H2 节长均分度（警惕 CV 过低的等权方块）以及 `short_answer` / `faq` / `<table>` / `<aside>` 是否随意图自然出现（严禁全站 100% 标配同一组部件或 `faq` 僵化卡在 4 条）。
 4. **拒稿与跳过归因**：检查 Top 3 失败原因——若某规则短期集中误杀正常文章，优先排查门禁误报或抽取范围过窄，**严禁靠直接放宽整体原创或增量阈值来凑通过率**。
 5. **同源复读与配图审计**：
    - **同源衍生审计**：按 `section + 排序后的 reference_urls` 分组统计已发布专题，确认每组 **≤ 2–3 篇**（严防单源衍生数十篇灌水）；同步抽检共用参考页文章是否复读无关背景、站内 8-gram 自重复率；
@@ -169,12 +195,12 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 ## 五、存量项目改造核对清单
 
 改造 `evnews`、`financewire`、`homeguide`、`newsflow` 等已有改写站点时，按收益从高到低依次核对：
-- [ ] **选题准入、前置词数、官方补强边界与综合源解锁**：`min_source_words` 调至 `350`；综合源 `lock_category = false`；`FactExtractor` 区分 `section: null` 与低分/skip，客观单源按 65–79 先抽后补，单源二手无官方/数据/多源增量不发独立页；新闻官方补强 `enrichment` 须跳过 selection screen、明确告知官方页不点名具体品牌/车型并按技术类别抽 `2–6` 条（上限 `max_facts = 8`）、要求独立改写且独立记 `stage = enrichment`。
-- [ ] **分层动态篇幅 + 意图驱动去模具**：按事实密度与是否有结构化规格分档（`news` 按主新闻事实数 `primaryFactCount` 定档为 `<14: 400/520 (revisable 300)` 与 `>=14: 500/650 (revisable 350)` 并配专属 2–3 节新闻倒金字塔大纲，严禁错套科普指南骨架；科普/指南维持 `550–900` 词，无规格 `<=22` 事实硬裁剪 ≤3 节、不拉千字；`$specCount < 2` 不强套 `spec_comparison` 表格；透传 `search_intent`；清理 Planner 里的 `1000-word` 与 `supplied data`）；废弃跨站雷同 7 版式与全站必出三件套。
-- [ ] **System/User 缓存拆分**：动态变量全部移入 `user` JSON，保持 `system` 静态且 ≥ 1024 tokens；多站建议在网关配置差异化模型路由。
-- [ ] **封杀缺料元评论、套话变体、空洞开场、泄露词与原创防误报**：上线 `MISSING_INFO_META`（阈值=1）、复数/夹词版 `STOCK_PHRASES`、含 `supplied/provided here` 的 `PROMPT_LEAK`、`originality()` 多源一次遍历汇总 + 官方机构/标准全称归一、单篇 8-gram ≥3 次（剔除 `<table>` + 块标签补 `\n`）及区间/`+/-plus` 数字核对。
-- [ ] **单源衍生硬上限**：双轨专题 Planner 强制单条参考 URL 同栏目 ≤ 2–3 篇、全站 ≤ 4 篇，传**最新倒序** `existing_titles`。
-- [ ] **双修订配额 + 校准版独立终审**：拆分为 `$gateRevised`（常规 ≤1，词数达标且无数字/原创硬伤的纯轻量措辞问题允许 ≤2 次定向块清理）与 `$verifyRevised`（严格 ≤1），终审校验 `accuracy ≥ 4`、`attribution ≥ 3`、`information_gain ≥ 3`（不与 `INTEGRITY` 冲突，保守提示不扣 `accuracy`）；修重复时封顶 `target_words` 并透传 `current_words`。
+- [ ] **选题准入、补强隔离与选题均衡**：`min_source_words` 调至 `350`；综合源 `lock_category = false` 并配派发期软栏目限流；增加主域名/单品牌日上限（≤ 3）、7 天同品牌+专有词冷却及科普按 `type` 交替轮询；**严格隔离一手事件补强（`2–8` 条）与通用官媒百科（仅涉口径边界时按需引入且 `≤ 3` 条）**，大纲筛选与 `gain_proof` 仅强绑一手/独立多源，根治上游强贴百科导致下游 `generic_filler` 拒稿死循环。
+- [ ] **自然导语、裸文本 `<p>` 防护与意图驱动去模具**：新闻/分析支持 `lead_html` 导语并移除 `section_word_target` 机械均分；组装层自动将裸文本按空行包 `<p>`；按事实密度与是否有结构化规格分档（`news` 按主新闻事实数 `primaryFactCount` 定档为 `<14: 400/520 (revisable 300)` 与 `>=14: 500/650 (revisable 350)` 并配专属 2–3 节新闻倒金字塔大纲；科普/指南维持 `550–900` 词，无规格 `<=22` 事实硬裁剪 ≤3 节；仅 `comparison` 且 `$specCount >= 2` 走 `spec_comparison`；透传准确 `search_intent`；清理 Planner 里的 `1000-word` 与 `supplied data`）；废弃跨站雷同 7 版式与全站必出三件套。
+- [ ] **跨篇多样性闭环、分频道静态人设与分阶段采样**：保持 `system` 静态且 ≥ 1024 tokens（内含静态分频道编辑人设，由 `user.section` 激活）；文章表落库 `search_intent / article_format / structure_signature`，向 `user` JSON 注入近期 `recent_h2_samples / avoid_title_patterns / layout_rhythm`；分阶段设置采样参数（抽取/终审 `~0.2`、生成 `~0.55 + frequency_penalty ~0.15`、修订/元数据 `~0.35`）。
+- [ ] **破除新式合规免责八股与原创防误报**：在既有 `MISSING_INFO_META`（阈值=1）、复数/夹词版 `STOCK_PHRASES`、`PROMPT_LEAK`、`originality()` 多源汇总 + 专名归一、单篇 8-gram ≥3 次（剔除 `<table>` + 块标签补 `\n`）及区间/`+/-plus` 数字核对基础上，增补 `the outlet/publication`（阈值=1）、克制版归因动词密度、否定式 H2 扎堆（≥2）与高频 `For buyers/owners...` 末段轻量检测。
+- [ ] **单源衍生全站上限与防串题**：科普写稿优先仅抓选题指定 URL；Planner 强制单条参考 URL 同栏目 ≤ 2–3 篇、跨栏全站 ≤ 4 篇，传**最新倒序** `existing_titles`。
+- [ ] **双修订配额 + 纯元数据 3 选 1 + 校准版独立终审**：拆分为 `$gateRevised`（常规 ≤1，仅剩轻量措辞且词数达标、无数字/原创硬伤允许 ≤2 次定向块清理）与 `$verifyRevised`（严格 ≤1），纯元数据问题（如标题支撑/标题句式撞车/摘要超界）允许走 3 选 1 轻量修复不阻断整篇；终审校验 `accuracy ≥ 4`、`attribution ≥ 3`、`information_gain ≥ 3`（新闻凭事实边界/数字/时间线即达标，不强迫硬贴决策框）；修重复时封顶 `target_words` 并透传 `current_words`。
 
 ---
 
