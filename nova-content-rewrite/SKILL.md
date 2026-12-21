@@ -32,8 +32,8 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 - **选题均衡与跨天防撞题**：
   - **主域名 + 单品牌日上限**：除单源日上限外，调度层增设**主域名日上限（建议 ≤ 3）**与**单品牌/核心实体日上限（建议 ≤ 3）**，对同日已覆盖品牌移除热门实体加权，防头部品牌与高频单一源吞占全站产能；
   - **非锁定源软栏目限流**：对 `lock_category = false` 的综合源在派发前做轻量规则软归类计数，超单栏日配额时降权后置（配额未满再回补）；
-  - **7 天跨天防撞题预筛**：抓取全文前增加 **7 天同品牌 + 专有词/版本词** 冷却检查，并复用站内覆盖/语义索引对“标题+摘要”做低成本预筛，拦截同事件连续多天重复成稿；
-  - **数据/科普选题按 `type` 轮询**：候选池禁用 `orderBy('id')` 顺序消费（易塌缩为单一 `evergreen` 形态），改为按 `type`（如 `comparison / ranking / model_year / glossary / evergreen`）交替轮询。
+  - **7 天跨天防撞题预筛**：抓取全文前增加 **7 天同品牌 + 专有词/版本词** 冷却检查（剔除地区/泛词，明显不同事件大类如召回 vs 功能更新直接放行，防同车型不同新闻被误杀），并复用站内覆盖/语义索引对“标题+摘要”做低成本预筛，拦截同事件连续多天重复成稿；
+  - **数据/科普选题按 `type` 轮询**：候选池禁用 `orderBy('id')` 单查询 `limit` 顺序消费（易被积压的 `evergreen` 占满窗口），改为按 distinct `type`（如 `comparison / ranking / model_year / glossary / evergreen`）分别取最早 N 条合并后交替轮询。
 - **100 分准入评分（6 维度）**：主题相关性 15 / 事件明确度 15 / 来源可靠性 25 / 搜索意图 15 / 可增信息价值 20 / 时效窗口 10。
   - **< 65 分或 `decision = skip`**：直接跳过，不进入写稿；
   - **65–79 分（需补齐薄弱项）**：单一二手来源若未能补到官方参考页、外部统计数据（如 FRED/SEC/车型规格库）或第二独立来源，**直接跳过不做独立 SEO 页面**；
@@ -123,14 +123,14 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
    - **防御性对冲（含复数变体）**：`"That distinction matters"`、`"do(es) not, by itself/themselves"`、`"say(s) nothing, by itself/themselves"`、`"should not be treated as"`、`"is only one part of"`、`"is not a promise that"`、`"The practical question is"`、句尾反射性 `"but it does not…"`；
    - **万能对比套句（含夹词变体）**：`"answer/serve/measure different (\w+){0,2} questions/purposes/things"`（如 `"answer different planning questions"`，正文和 H2 都禁，要求直接说明各自实际作用）；
    - **警惕并破除“新式合规免责八股”**：早期低级套话清除后，过严的防幻觉与归因指令极易把文章反向塑造成更隐蔽的新八股——必须通过克制的归因节奏与轻量块级门禁拦截（阈值宁保守防误杀与修订死循环）：
-     1. **高频转述动词堆砌**：同源单节首句交代归因后，后续已确认事实用自然叙述句承接，严禁句句堆砌 `reports / says / notes`；门禁仅在明显超标时触发轻量措辞修订（建议基线：叙事正文每百词 `> 3.5` 次且总数 `≥ 14` 次，或同段连续 3 句归因起手）；
-     2. **元报道指代腔**：封杀 `the outlet / the publication` 等把来源当抽象文本评述的写法（阈值 = `1`），直接写机构/媒体/发布方名称；
+     1. **高频转述动词堆砌**：同源单节首句交代归因后，后续已确认事实用自然叙述句承接，严禁句句堆砌 `reports / says / notes`；门禁仅在明显超标时触发轻量措辞修订（建议基线：叙事正文每百词 `> 3.5` 次且总数 `≥ 14` 次，或同段连续 3 句归因起手；正则须避开 `state/states/report/note` 防 `solid-state / United States / state of charge` 误杀）；
+     2. **元报道指代腔**：封杀 `the outlet reports / the publication notes` 等把来源当抽象文本评述的写法（阈值 = `1`，匹配 `the outlet` 须限定报道动词防误杀电气/插座文中的 `wall outlet`），直接写机构/媒体/发布方名称；
      3. **`X, not Y` 否定留白式 H2 扎堆**：禁止用 `...not operating permission`、`...without test results` 等否定留白做小标题，门禁拦截单篇 `≥ 2` 个否定留白式 H2（`not / no / without / unconfirmed`）；
-     4. **机械 `For buyers/owners/shoppers/drivers/fleets...` 决策框收尾**：禁止千篇一律以面向读者的免责/核查框收束；门禁仅在近期已发稿高频出现（如近 5 篇已发 ≥ 2 篇同款末段）时触发轻量修订，既打破批量雷同又避免误杀自然表达。
+     4. **机械 `For buyers/owners/shoppers/drivers/fleets...` 决策框收尾**：禁止千篇一律以面向读者的免责/核查框收束；该类依赖近期已发数据库的跨篇软门禁**仅挂在写稿/修订闭环**（近 5 篇已发 ≥ 2 篇同款末段时触发轻量修订），严禁挂在终局落库硬门禁或批量 `regate`，防多 Worker 并发落库与历史重检误杀。
    - **自我引用式内链句**：`"{Site} has explained…"`、`"{Site}'s guide to…"`、`"as described in this guide to…"`、`"readers can also consider…"`（要求内链直接嵌在陈述事实的句子中，且仅链同主题）。
 5. **跨篇多样性闭环、标题与单源衍生防漂移**：
    - **持久化结构元数据 + 跨篇反模式注入**：文章表落库 `search_intent`、`article_format` 与 `structure_signature`（如 `lead:1|h2:2|ul:1|table:0|faq:0`），支撑服务端轮换与巡检；写稿时向 `user` JSON 注入同栏近期 `recent_h2_samples`、全站近期 `avoid_title_patterns`（当近 15 篇中冒号式、`"How "` 开头或同一高频标题动词如 `Adds/Targets/Reports/Offers` 占比超线时动态规避）及轮换选出的 `layout_rhythm`（保持 `system` 静态保缓存）。
-   - **标题多样性与轻量 3 选 1 修复**：明确要求优先**直陈句标题**，限制 `"Topic: What/How…"` 冒号式、`"How to…"` 与单一动词句式；禁止在 prompt 示例里反向示范套路标题。当正文已过审仅标题撞车/超界或支撑校验不通过时，走 **3 选 1 轻量元数据修复**，不丢弃或重写整篇正文。
+   - **标题多样性与轻量 3 选 1 修复**：明确要求优先**直陈句标题**，限制 `"Topic: What/How…"` 冒号式、`"How to…"` 与单一动词句式；禁止在 prompt 示例里反向示范套路标题。当正文已过审仅标题撞车/超界或支撑校验不通过时，走 **3 选 1 轻量元数据修复**（且写前软标题句式改写与终审标题核验修复的配额须相互独立），不丢弃或重写整篇正文。
    - **H2 禁模板前缀**：禁止 `"The short answer:"`、`"Quick overview:"`、`"What it is:"`、`"Key takeaways:"`。
    - **动态条数**：`key_points` / `faq` 必须随文体和内容决定（新闻/影响分析允许 `faq = []`），勿默认凑 4 条、勿复述 `dek`。
    - **共享参考页防串题**：多个科普选题共用同一官方参考页时，**科普写稿阶段优先仅抓取当前选题明确指定的参考 URL**（勿整栏打包抓取），且在**事实抽取阶段**传入当前文章 `topic` 并采用**平衡口径**（先抽与 `topic` 直接相关事实 → 再补读者必需背景规则 → 只跳过明显属其他主题段落 → 尽量 ≥10 条），兼顾贴题与抽取成功率。
