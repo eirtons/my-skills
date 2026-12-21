@@ -28,7 +28,8 @@ description: 将 Laravel 业务站接入 ~/novacode/webdeploy 部署平台并更
    - `package.json`、`package-lock.json`、`.gitignore`（是否需要安装前端依赖并构建，`public/build` 是否未入库）；
    - `config/filesystems.php` 及上传逻辑（是否依赖 `storage:link`，图库/上传目录是否在 `storage/app/public/` 需在更新时保留）；
    - `routes/console.php`、`app/Jobs/`、`config/queue.php`（是否有定时任务、队列消费方式、任务超时与 `retry_after`）；
-   - `database/seeders/`、`config/nova-admin.php`、`site-presets.json` 及已有部署文档（首建数据是否随 Git 交付、是否启用 `site_presets`、默认管理员初始化、是否有额外 Artisan 命令如 `sitemap:build`）。
+   - `database/seeders/`、`config/nova-admin.php`、`site-presets.json` 及已有部署文档（首建数据是否随 Git 交付、是否启用 `site_presets`、默认管理员初始化、是否有额外 Artisan 命令如 `sitemap:build`）；
+   - `app/`、`routes/` 与 `.env.example`（排查 `CanonicalUrl`、`User-Agent` 等是否硬编码了历史生产域名，须统一改读 `config('app.url')` 防止换域后全站 301 错跳或死循环）。
 
 ---
 
@@ -78,7 +79,7 @@ description: 将 Laravel 业务站接入 ~/novacode/webdeploy 部署平台并更
 6. **建站预设转写（`create.sh`）**：支持 `site-presets.json` 时，首次 seed 前把 `WEBDEPLOY_PRESET_<KEY>` 转写为 `NOVA_PRESET_<KEY>` 写入 `.env`，未选的不覆盖空默认值。
 7. **默认管理员与首建快照（`create.sh`）**：保留项目原有默认管理员初始化逻辑，不擅自破坏密码逻辑，且**不要在部署脚本日志中输出默认账号、密码或修改密码提示**（结尾只输出 `✓ 站点部署完成: https://$DOMAIN` 与成功标记）。**仅在用户明确要求迁站时处理快照**，且必须校验完整性（如 `SHA256SUMS`）、拒绝非空库、导入成功后重命名标记已导入。
 8. **安全更新（`update.sh`）**：按 `git fetch origin "refs/heads/$BRANCH"` 与 `git reset --hard FETCH_HEAD` 更新；`git clean -fd` **必须**排除 `-e 'public/*.txt'`（有图库/上传文件时同步排除 `-e storage/ -e public/storage`）；保留 `.env`、`APP_KEY`、线上稿件、图库与运营配置；迁移后再 `optimize:clear` 与重建缓存，**严禁**重放首建 seed、预设或快照。
-9. **前端构建、权限与进程**：需要构建前端时先执行 `npm ci --no-audit --no-fund`，另起一行执行 `npm run build`，完成后建议 `rm -rf node_modules` 节省轻机磁盘；迁移与缓存统一以 `www` 身份运行（或结束前完整 `chown -R www:www storage bootstrap/cache public`），并按需重载 `[ -n "${PHP_FPM_SERVICE:-}" ] && systemctl reload "$PHP_FPM_SERVICE" || true`。
+9. **前端构建、权限与进程**：需要构建前端时先执行 `npm ci --no-audit --no-fund`，另起一行执行 `npm run build`，完成后建议 `rm -rf node_modules` 节省轻机磁盘；迁移与缓存统一以 `www` 身份运行（或结束前完整 `chown -R www:www storage bootstrap/cache public`），并按需重载 `[ -n "${PHP_FPM_SERVICE:-}" ] && systemctl reload "$PHP_FPM_SERVICE" || true`。当 `composer.json` 锁定特定 PHP 版本（如 `~8.2.0`）或前端使用 Vite 7+/8（要求 Node ≥ 20）时，`create.sh` 与 `update.sh` 须优先锁定对应宝塔 PHP 路径（如 `/www/server/php/82/bin/php` 并同步写入 cron），并在默认 Node `< 20` 时自动探测加载 nvm 高版本 Node。
 10. **Cron 与 Supervisor 清理**：`/etc/cron.d/` 文件名**严禁含 `.`**（统一把点号替换为 `_` 或 `-`，如 `/etc/cron.d/<slug>-${DOMAIN//./_}`）；`update.sh` 仅在 cron 文件缺失时补齐，不覆盖运维调整；`delete.sh` 只清本站附属资源（目录和数据库由宝塔 API 删除）。若配了 Supervisor，`delete.sh` 须先 `signal KILL` + 删 conf + `$SUPERVISORCTL reread` + `$SUPERVISORCTL update`，**之后**再删 `/www/wwwlogs/supervisor/${DOMAIN}-*.log*`。
 
 ---

@@ -57,6 +57,9 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 
 **时效与网关约定**：
 - **防 Replicated Content 红线**：优先一手信源并结合代码计算的数据对比块；新 RSS 改写站只发布近 7 天事件，**严禁倒填历史发布日期**。
+- **双轨配额统一锁控（防常青轨绕过日限）**：凡“突发新闻 + 常青深度专题”双轨站，常青专题落库必须与突发新闻共享同一 `publication_days.used`（`daily_limit`）与 `section_daily_cap` 计数，并在**派发层 + 调 AI 前预检（省 Token）+ 发布事务 `lockForUpdate()` 原子扣减**三层拦截；发布总暂停开关（`newsroom_settings.paused`）须同时锁住双轨；配置须满足 `section_daily_cap × 主栏目数 >= daily_limit`，防止无常青轨栏目被单栏 1 篇卡死。
+- **存量迁站“库存封存 + 随机时刻滴灌”（反新域首日爆发）**：本地预生成大批量稿件上线时，用 `status = 'draft'` 做库存池，**严禁写未来 `published_at` 充当定时发布**（否则 `published_at >= today()` 会把未来排期全算成今日已发堵死配额与仪表盘，且到期显现不触发 `Sitemap::invalidate()` 刷边缘缓存）。首日按主栏轮询均衡保留公开篇数（突发优先；需即时解锁索引时留足每栏 ≥2 篇）并把当日 `used` 锁至保留数防首日超发；定时滴灌按剩余工作窗口与剩余配额动态计算随机分钟间隔写入缓存（防整点/固定间隔机器节律），每次放稿后即刻 `Sitemap::invalidate()` 并重建预热 XML Sitemap；滴灌仅受发布总开关控制、**与 AI 自动写稿暂停开关解耦**，一键切换纯库存（零 AI 费）与突发混跑。
+- **采集器与图库 `User-Agent` 禁硬编码历史域名**：统一封装静态方法动态读取 `config('app.url')`，无合法 URL 时退回中性标识，严禁把旧站域名留作兜底默认值。
 - **统一 AI 改写网关与分阶段采样**：站点 AI 改写统一走自建 Magpie 网关 `https://magpie.h5devops.top`（路由组 `rewrite-default`，部署在 `webdeploy:/www/docker/magpie`，本地源码 `~/novacode/magpie-deploy`），旧网关 `aigw` 已停用。多站并行运营时，建议按站点在网关配置差异化模型路由，避免跨站共用同一默认嗓音；**单站内部必须分阶段配置采样参数**（禁止全链路锁死同一低温导致句法高度收敛）：
   - 抽取 / 终审 / 规划 / 竞争评估：**`temperature ≈ 0.2`**（保 JSON 契约稳定与核查严谨）；
   - 正文生成：**`temperature ≈ 0.55`** + 轻度 **`frequency_penalty ≈ 0.15`**（环境变量可配，提升句式与选词自然度）；
@@ -210,6 +213,7 @@ description: 英文内容站 AI 改写、事实卡、修订提示词与质量门
 - [ ] **破除新式合规免责八股与原创防误报**：在既有 `MISSING_INFO_META`（阈值=1）、复数/夹词版 `STOCK_PHRASES`、`PROMPT_LEAK`、`originality()` 多源汇总 + 专名归一、单篇 8-gram ≥3 次（剔除 `<table>` + 块标签补 `\n`）及区间/`+/-plus` 数字核对基础上，增补 `the outlet/publication`（阈值=1）、克制版归因动词密度、否定式 H2 扎堆（≥2）与高频 `For buyers/owners...` 末段轻量检测。
 - [ ] **单源衍生全站上限与防串题**：科普写稿优先仅抓选题指定 URL；Planner 强制单条参考 URL 同栏目 ≤ 2–3 篇、跨栏全站 ≤ 4 篇，传**最新倒序** `existing_titles`。
 - [ ] **双修订配额 + 纯元数据 3 选 1 + 校准版独立终审**：拆分为 `$gateRevised`（常规 ≤1，仅剩轻量措辞且词数达标、无数字/原创硬伤允许 ≤2 次定向块清理）与 `$verifyRevised`（严格 ≤1），纯元数据问题（如标题支撑/标题句式撞车/摘要超界）允许走 3 选 1 轻量修复不阻断整篇；终审校验 `accuracy ≥ 4`、`attribution ≥ 3`、`information_gain ≥ 3`（新闻凭事实边界/数字/时间线即达标，不强迫硬贴决策框）；修重复时封顶 `target_words` 并透传 `current_words`。
+- [ ] **双轨配额统一锁控、存量随机滴灌与动态 UA**：常青专题纳入 `daily_limit` / `section_daily_cap` 三层拦截（派发/AI 前预检/事务锁）并受发布总开关约束；存量迁站采用 `draft` 库存 + 首日配额锁 + 随机时刻滴灌（解耦 AI 暂停开关，放稿即刷 Sitemap）；采集器与图库拉取 `User-Agent` 统一动态读取 `config('app.url')`。
 
 ---
 
