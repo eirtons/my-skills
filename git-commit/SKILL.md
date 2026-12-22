@@ -4,6 +4,8 @@ description: 自动生成中文 commit 信息并执行 git commit。用于“提
 allowed-tools: shell(git:*)
 ---
 
+# Git Commit
+
 ## Instructions
 
 1. Read repo rules: commitlint config (`commitlint.config.*`, `.commitlintrc*`), `CONTRIBUTING.md`, and `git log --oneline -5`. Repo rules override this skill
