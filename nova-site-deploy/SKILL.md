@@ -29,13 +29,13 @@ description: 经由 webdeploy（h5devops.top）的 ops:deploy 命令规范触发
 - **WSL 环境**（经 Windows `ssh.exe`，单行命令并加 `< /dev/null`）：
   ```bash
   cd /mnt/c && timeout 90 ssh.exe -n -o BatchMode=yes -o IdentityAgent=none -o ConnectTimeout=8 webdeploy \
-    "su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:deploy --domain=example.com'" < /dev/null
+    "su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:deploy --domain=example.com --json'" < /dev/null
   ```
   > 若 `webdeploy` 走 1Password SSH Agent 导致 `-o IdentityAgent=none` 认证失败，去掉 `-o IdentityAgent=none` 重试。
 - **macOS / 原生 Linux**：
   ```bash
   timeout 90 ssh -n -o BatchMode=yes -o ConnectTimeout=8 webdeploy \
-    "su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:deploy --domain=example.com'" < /dev/null
+    "su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:deploy --domain=example.com --json'" < /dev/null
   ```
 
 ### 常用参数
@@ -44,19 +44,23 @@ description: 经由 webdeploy（h5devops.top）的 ops:deploy 命令规范触发
 - `--branch=<分支名>`（可选）：不传则沿用站点当前分支；传入不同分支时会校验远端是否存在并写回 `websites.branch`（有部署进行中时会自动拦截）。
 - `--json`（可选）：以 JSON 输出 `deployment_id`、`website_id`、`domain`、`branch`、`status`、`server`。
 
-> **前置检查**：若线上返回 `Command "ops:deploy" is not defined`，说明 `webdeploy` 尚未部署最新版——停止并提示用户先在 `h5devops.top` 更新部署平台本身，禁止擅自在线上 `git pull`。
+> **前置检查**：若线上返回 `Command "ops:deploy" is not defined`，说明 `webdeploy` 尚未部署最新版——停止并提示用户先在 `h5devops.top` 更新部署平台本身，禁止擅自在线上 `git pull`；可顺手只读调用 `ops:debug --domain=<域名> --json` 汇报当前服务器与最近部署版本。
 
 ---
 
 ## 二、验收部署结果
 
-`ops:deploy` 仅负责入队并立即返回部署单 ID（如 `#9306`）。触发后复用 `ops:debug` 查终态与尾部日志：
+`ops:deploy` 仅负责入队并立即返回部署单 ID（如 `#9306`）。常规无依赖变更的更新约 15–60 秒完成；优先使用定时唤醒（勿用 shell `sleep` 死循环）间隔 30–45 秒复用 `ops:debug` 查终态与尾部日志：
 
 ```bash
-su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --deployment=<部署单ID> --log-lines=80'
+su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --deployment=<部署单ID> --log-lines=80 --json'
 ```
 
-- 确认状态成功且无报错后再向用户汇报；若失败，按 `nova-ops-debug` 流程定位根因。
+- 若状态仍为 `pending` / `running`，继续间隔查询；若失败，按 `nova-ops-debug` 流程定位根因。
+- **最小回归检查（用户要求回归或验收时按需执行）**：
+  - 确认首页 `/` 返回 `HTTP 200`；若站点提供 `sitemap.xml`，可直接从中任取 1–2 个 URL 验 `200`（不耦合特定项目的业务路径，避免手写查库猜列名）；
+  - 通过 `ops:debug --cmd-b64` 核对应用日志时，**必须按本次部署单 `started_at` 时间戳切分**，只将部署之后的新增 `ERROR` / `Exception` 判为本次回归问题；
+  - 队列进程、缓存目录权限等检查按站点实际项目类型执行。
 
 ---
 
