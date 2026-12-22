@@ -16,6 +16,7 @@ description: 经由 webdeploy（h5devops.top）排查纳管的生产业务机与
 - **变更前必须确认**：凡涉及改线上文件、改配置、重启服务、重跑建站/更新部署、清数据等写操作，先汇报根因与修复方案，经用户当轮明确确认后再做；属代码缺陷的先改本地仓库再按流程上线，不直接手改线上源码。
 - **绝不泄露凭据**：禁止读取或回显 `ssh_password`、`bt_panel_key`、`.env` 密钥、数据库密码或 API Token；核对 `.env` 时只检查键名存在性或对值脱敏。
 - **单次合并取证**：`webdeploy` 主力机资源紧张，尽量把多条只读命令合并为单次 `--cmd-b64` 脚本执行，减少 SSH 往返。
+- **必须以 `www` 用户执行 `ops:debug`**：严禁以 `root` 在 `/www/wwwroot/h5devops.top` 直接运行 `php artisan`（否则午夜后首次写日志会建出 `root:root` 文件，导致 `www` 队列 worker 报 `Permission denied`）；统一用 `su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug ...'`。
 
 ---
 
@@ -41,16 +42,16 @@ description: 经由 webdeploy（h5devops.top）排查纳管的生产业务机与
 
 ```bash
 # 1. 按域名（自动归一化 URL，优先未删除站点，返回服务器、目录与最近部署日志）
-cd /www/wwwroot/h5devops.top && php artisan ops:debug --domain=example.com --log-lines=100
+su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --domain=example.com --log-lines=100'
 
 # 需要结构化解析时加 --json
-cd /www/wwwroot/h5devops.top && php artisan ops:debug --domain=example.com --json
+su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --domain=example.com --json'
 
 # 2. 按部署单 ID（建站/更新失败最精准）
-cd /www/wwwroot/h5devops.top && php artisan ops:debug --deployment=1234 --log-lines=150
+su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --deployment=1234 --log-lines=150'
 
 # 3. 按服务器 ID / 名称 / IP
-cd /www/wwwroot/h5devops.top && php artisan ops:debug --server=us-01 --json
+su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --server=us-01 --json'
 ```
 
 ### 第二步：按需远程排查目标业务机（复用 `SshService`）
@@ -60,7 +61,7 @@ cd /www/wwwroot/h5devops.top && php artisan ops:debug --server=us-01 --json
 ```bash
 B64=$(printf '%s' "df -h; free -m; tail -n 80 '/www/wwwroot/example.com/storage/logs/laravel.log' 2>&1" | base64 -w 0)
 cd /mnt/c && timeout 90 ssh.exe -n -o BatchMode=yes -o IdentityAgent=none -o ConnectTimeout=8 webdeploy \
-  "cd /www/wwwroot/h5devops.top && php artisan ops:debug --domain=example.com --cmd-b64='$B64' --timeout=60" < /dev/null
+  "su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --domain=example.com --cmd-b64=$B64 --timeout=60'" < /dev/null
 ```
 
 - 简单无引号单命令可直接 `--cmd='uptime; df -h'`。
