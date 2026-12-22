@@ -1,6 +1,6 @@
 ---
-name: nova-host-debug
-description: 经由 webdeploy（h5devops.top）排查纳管的生产业务机与站点故障。用于“建站/部署失败”“线上 500/打不开/白屏”“查线上日志/队列/采集停了”或 /nova-host-debug；维护核心机 1Password/SSH 用 ssh-host，接入部署脚本用 nova-sync-webdeploy。
+name: nova-ops-debug
+description: 经由 webdeploy（h5devops.top）的 ops:debug 排查纳管的生产业务机与站点故障。用于“建站/部署失败”“线上 500/打不开/白屏”“查线上日志/队列/采集停了”或 /nova-ops-debug；规范更新部署站点用 nova-site-deploy，迁站导入用 nova-site-migrate，维护核心机 1Password/SSH 用 ssh-host，接入部署脚本用 nova-sync-webdeploy。
 ---
 
 # Nova 生产站点与业务机远程排障

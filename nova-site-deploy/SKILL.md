@@ -1,6 +1,6 @@
 ---
 name: nova-site-deploy
-description: 经由 webdeploy（h5devops.top）的 ops:deploy 命令规范触发托管站点的更新部署。用于“上线/部署/更新某个站点”“push 后发布到线上”“切换站点分支并部署”或 /nova-site-deploy；只读排查故障用 nova-host-debug，接入部署脚本/ProjectSeeder 用 nova-sync-webdeploy。
+description: 经由 webdeploy（h5devops.top）的 ops:deploy 命令规范触发托管站点的更新部署。用于“更新/部署某个已有站点”“push 后发布到线上”“切换站点分支并部署”或 /nova-site-deploy；新站快照迁站导入用 nova-site-migrate，只读排查故障用 nova-ops-debug，接入部署脚本/ProjectSeeder 用 nova-sync-webdeploy。
 ---
 
 # Nova 站点规范更新部署
@@ -15,7 +15,8 @@ description: 经由 webdeploy（h5devops.top）的 ops:deploy 命令规范触发
 - **严禁绕过管控**：禁止使用 `ops:debug --cmd` 在目标机手动跑 `git pull`、`php artisan`、`optimize` 或 `queue:restart` 替代上线流程（会跳过部署单/并发锁/CDN 清理，且容易写出 `root:root` 权限导致 PHP-FPM 500）。
 - **必须以 `www` 用户执行**：`ops:deploy` 入口已硬禁 `root`；在 `webdeploy`（`/www/wwwroot/h5devops.top`）上统一用 `su -s /bin/sh www -c '...'` 调用。
 - **职责分工**：
-  - 故障排查 / 看日志 / 查部署结果：改用 `nova-host-debug`（`ops:debug`）；
+  - 故障排查 / 看日志 / 查部署结果：改用 `nova-ops-debug`（`ops:debug`）；
+  - 新站首次快照迁站导入：改用 `nova-site-migrate`（`ops:upload`）；
   - 新站接入部署平台 / 改脚本模板：改用 `nova-sync-webdeploy`；
   - 本 skill 只负责“已接入站点的规范更新部署”。
 
@@ -55,7 +56,7 @@ description: 经由 webdeploy（h5devops.top）的 ops:deploy 命令规范触发
 su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --deployment=<部署单ID> --log-lines=80'
 ```
 
-- 确认状态成功且无报错后再向用户汇报；若失败，按 `nova-host-debug` 流程定位根因。
+- 确认状态成功且无报错后再向用户汇报；若失败，按 `nova-ops-debug` 流程定位根因。
 
 ---
 

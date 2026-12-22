@@ -1,6 +1,6 @@
 ---
-name: nova-site-launch
-description: 将本地已采集/生成的 Laravel 内容站数据库与图片快照一键迁站上线到 webdeploy 托管的生产站点（免删 DNS、自动维护模式验收、两段 SFTP 上传、原子导入封存、回环实测与收尾清单）。用于“上线新站”“迁站导入”“本地快照上传生产”“/nova-site-launch”；纯接入部署脚本用 nova-sync-webdeploy，日常排障用 nova-host-debug。
+name: nova-site-migrate
+description: 将本地已采集/生成的 Laravel 内容站数据库与图片快照一键迁站上线到 webdeploy 托管的生产站点（免删 DNS、自动维护模式验收、两段 SFTP 上传、原子导入封存、回环实测与收尾清单）。用于“上线新站”“迁站导入”“本地快照上传生产”或 /nova-site-migrate；日常代码更新部署用 nova-site-deploy，纯接入部署脚本用 nova-sync-webdeploy，日常排障用 nova-ops-debug。
 ---
 
 # Nova 站点迁站上线闭环
@@ -11,7 +11,8 @@ description: 将本地已采集/生成的 Laravel 内容站数据库与图片快
 
 **边界原则**：
 - 新站部署脚本登记与更新走 `nova-sync-webdeploy`；
-- 线上日常排障走 `nova-host-debug`；
+- 已有站日常代码更新部署走 `nova-site-deploy`；
+- 线上日常排障走 `nova-ops-debug`；
 - 本 skill 负责**本地已有内容与图库的首次迁站上线**；
 - **安全红线**：绝不泄露 `.env`、数据库密码、`SSH` 密码、`bt_panel_key` 或 `API Token`；覆盖非空库前必须停下确认。
 
