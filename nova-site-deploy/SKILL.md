@@ -22,7 +22,24 @@ description: 经由 webdeploy（h5devops.top）的 ops:deploy 命令规范触发
 
 ---
 
-## 一、触发更新部署
+## 一、定位目标站点并核对归属（触发前必做）
+
+在调用 `ops:deploy` 之前，先用只读 `ops:debug` 确认目标域名与当前本地仓库的归属关系（防止在 A 项目误部署 B 站点）：
+
+- **用户已提供域名（最精确）**：直接跑 `ops:debug --domain=<域名> --json`，核对返回的 `website.scripts_dir` / `website.project` 与当前仓库目录名或 `git remote` 仓库名一致；若不一致，立即拦下并让用户确认。
+- **用户未提供域名（只进入项目源码目录）**：优先传当前仓库名、`scripts_dir` 或 `git remote` 地址跑 `ops:debug --project=<标识> --json` 反查未删除的托管实例（按 ID / `scripts_dir` / 名称 / 归一化仓库路径精确优先，无精确命中再模糊匹配）：
+  ```bash
+  cd /mnt/c && timeout 30 ssh.exe -n -o BatchMode=yes -o IdentityAgent=none -o ConnectTimeout=8 webdeploy \
+    "su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --project=homeguide --json'" < /dev/null
+  ```
+  - **0 个命中**：说明未在 `webdeploy` 找到该项目的托管站点，向用户询问域名（或确认是否尚未接入 `nova-sync-webdeploy`）。
+  - **1 个命中**：展示 `domain | server | environment | branch | status | deployed_at` 与本次变更摘要，仍需用户确认后再触发 `ops:deploy`。
+  - **≥ 2 个命中（多实例）**：**禁止自动挑一个，也禁止默认全发**。列出所有候选（含 `domain`、服务器/环境、分支、状态、上次部署时间，分支不一致时突出标出），用交互提问让用户明确选择单个或勾选多个目标（候选 > 5 个时改用正文列表让用户指定域名）；多选时逐个调 `ops:deploy` 建独立部署单。
+- **兼容旧版平台**：若线上 `ops:debug` 报 `The "--project" option does not exist.`，说明 `webdeploy` 尚未部署最新版——直接向用户询问目标域名，勿绕过 CLI 手写 `tinker` 查库。
+
+---
+
+## 二、触发更新部署
 
 线上 `webdeploy` 目录为 `/www/wwwroot/h5devops.top`。
 
@@ -48,7 +65,7 @@ description: 经由 webdeploy（h5devops.top）的 ops:deploy 命令规范触发
 
 ---
 
-## 二、验收部署结果
+## 三、验收部署结果
 
 `ops:deploy` 仅负责入队并立即返回部署单 ID（如 `#9306`）。常规无依赖变更的更新约 15–60 秒完成；优先使用定时唤醒（勿用 shell `sleep` 死循环）间隔 30–45 秒复用 `ops:debug` 查终态与尾部日志：
 
@@ -64,7 +81,7 @@ su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php
 
 ---
 
-## 三、汇报格式
+## 四、汇报格式
 
 1. **结果**：部署单 ID、站点域名、目标分支、当前状态（成功 / 队列中 / 失败）。
 2. **关键证据**：部署日志尾部结论或失败原因（脱敏）。

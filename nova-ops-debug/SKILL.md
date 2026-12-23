@@ -38,7 +38,7 @@ description: 经由 webdeploy（h5devops.top）的 ops:debug 排查纳管的生�
 
 ### 第一步：先查 `webdeploy` 数据库现场（不连目标机，秒出）
 
-按用户提供的线索三选一：
+按用户提供的线索四选一：
 
 ```bash
 # 1. 按域名（自动归一化 URL，优先未删除站点，返回服务器、目录与最近部署日志）
@@ -52,6 +52,9 @@ su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php
 
 # 3. 按服务器 ID / 名称 / IP
 su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --server=us-01 --json'
+
+# 4. 按项目 ID / scripts_dir / 名称 / Git 仓库只读反查未删除托管站点列表（不支持 --cmd/--cmd-b64）
+su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan ops:debug --project=homeguide --json'
 ```
 
 ### 第二步：按需远程排查目标业务机（复用 `SshService`）
