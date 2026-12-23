@@ -7,7 +7,7 @@ description: 经由 webdeploy（h5devops.top）的 site:list 与 site:debug 找�
 
 > 全程使用中文回复；代码、命令、域名与路径保持原样。
 
-本 skill 是排查 `webdeploy`（`https://h5devops.top`）托管的 100+ 台业务机与生产站点的统一入口：本机只需连 `webdeploy` 一台主力机，通过 `php artisan site:list` 反查站点清单，再通过 `php artisan site:debug`（旧别名 `ops:debug`）查库定位并复用 `SshService` 远程执行只读排查命令。
+本 skill 是排查 `webdeploy`（`https://h5devops.top`）托管的 100+ 台业务机与生产站点的统一入口：本机只需连 `webdeploy` 一台主力机，通过 `php artisan site:list` 反查站点清单，再通过 `php artisan site:debug` 查库定位并复用 `SshService` 远程执行只读排查命令。
 
 ## 红线与边界
 

@@ -7,7 +7,7 @@ description: 经由 webdeploy（h5devops.top）的 site:list 与 site:update 命
 
 > 全程使用中文回复；代码、命令、域名与路径保持原样。
 
-本 skill 用于给 `webdeploy`（`https://h5devops.top`）托管的站点触发**规范更新部署**：通过 `php artisan site:update`（旧别名 `ops:deploy`）复用后台 `WebsiteUpdateDeployer`（域名并发锁、活跃部署拦截、分支校验、建部署单、派发队列、跑更新脚本、清 CDN）。
+本 skill 用于给 `webdeploy`（`https://h5devops.top`）托管的站点触发**规范更新部署**：通过 `php artisan site:update` 复用后台 `WebsiteUpdateDeployer`（域名并发锁、活跃部署拦截、分支校验、建部署单、派发队列、跑更新脚本、清 CDN）。
 
 ## 红线与边界
 
