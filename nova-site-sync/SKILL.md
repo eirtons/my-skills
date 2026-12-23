@@ -1,6 +1,6 @@
 ---
-name: nova-sync-webdeploy
-description: 将 Laravel 业务站接入 ~/novacode/webdeploy 部署平台并更新部署脚本与 ProjectSeeder。用于“接入 webdeploy”“新增/更新部署脚本”“加到 ProjectSeeder”；业务站开发用 nova-laravel-starter。
+name: nova-site-sync
+description: 将 Laravel 业务站同步登记到 ~/novacode/webdeploy 部署平台并更新部署脚本（site:sync-scripts）与 ProjectSeeder。用于“接入 webdeploy”“新增/更新部署脚本”“加到 ProjectSeeder”或 /nova-site-sync；业务站开发用 nova-laravel-starter，日常代码更新用 nova-site-update，快照导入用 nova-site-import，排障用 nova-site-debug。
 ---
 
 # Nova WebDeploy 项目接入与部署脚本
@@ -144,5 +144,5 @@ docker compose exec -T -u sail laravel.test vendor/bin/pint --test \
    - **更新线上平台代码**：在线上 `webdeploy` 执行 `update.sh`。
    - **写入或同步项目表**：
      - **新增项目**：执行 `php artisan db:seed --class=ProjectSeeder --force`（`firstOrCreate` 会补齐所有缺失项目，执行前先核实范围）。
-     - **更新已有项目脚本**：重跑 `ProjectSeeder` 不会覆盖已有记录；先核实目标项目 `ID` 与库中 `scripts_dir`（改绑目录或元数据须另行处理），用 `php artisan deploy:sync-scripts --project=<ID>` 预览并核对后台定制，确认后执行 `php artisan deploy:sync-scripts --project=<ID> --force`，同步后再预览一次确认无差异。
+     - **更新已有项目脚本**：重跑 `ProjectSeeder` 不会覆盖已有记录；先核实目标项目 `ID` 与库中 `scripts_dir`（改绑目录或元数据须另行处理），用 `php artisan site:sync-scripts --project=<ID>` 预览并核对后台定制，确认后执行 `php artisan site:sync-scripts --project=<ID> --force`，同步后再预览一次确认无差异。
    - **同步建站预设**（仅项目启用 `site-presets.json` 时）：核对业务仓库 `master` 已提交 `site-presets.json`，再执行 `php artisan projects:sync-site-presets --project=<ID>`（该命令会联网并写库）。

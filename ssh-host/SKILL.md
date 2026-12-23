@@ -1,13 +1,13 @@
 ---
 name: ssh-host
-description: 以 1Password 为唯一数据源管理核心/独立 SSH 主机并生成本机配置。用于“我有哪些服务器”“连接某台机”“添加 SSH 主机”；排查 webdeploy 业务机站点故障改用 nova-ops-debug。
+description: 以 1Password 为唯一数据源管理核心/独立 SSH 主机并生成本机配置。用于“我有哪些服务器”“连接某台机”“添加 SSH 主机”；排查 webdeploy 业务机站点故障改用 nova-site-debug。
 ---
 
 # SSH 主机通讯录
 
 1Password 是唯一维护入口。本机 SSH 配置只是按需生成的连接资料，不能反向覆盖 1Password。使用已有 `op`、OpenSSH 和当前平台工具，不要求用户重装软件，不引入另一份数据库或常驻同步服务。中文简短回复。
 
-> **与 `nova-ops-debug` 的边界**：本 Skill 只维护核心或独立主机（如 `webdeploy`、测试机、个人 VPS）。若目标属于 `webdeploy`（`h5devops.top`）托管的业务机且诉求是排查建站/站点/生产故障，直接改走 `nova-ops-debug`，不要逐台录入 1Password 或要求用户粘贴公钥；仅在用户明确要求本机直连或长期纳管该机时再走本流程。
+> **与 `nova-site-debug` 的边界**：本 Skill 只维护核心或独立主机（如 `webdeploy`、测试机、个人 VPS）。若目标属于 `webdeploy`（`h5devops.top`）托管的业务机且诉求是排查建站/站点/生产故障，直接改走 `nova-site-debug`，不要逐台录入 1Password 或要求用户粘贴公钥；仅在用户明确要求本机直连或长期纳管该机时再走本流程。
 
 ## 数据约定
 

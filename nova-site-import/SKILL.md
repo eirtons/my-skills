@@ -1,6 +1,6 @@
 ---
-name: nova-site-migrate
-description: 将本地已采集/生成的 Laravel 内容站数据库与图片快照一键迁站上线到 webdeploy 托管的生产站点（免删 DNS、自动维护模式验收、两段 SFTP 上传、原子导入封存、回环实测与收尾清单）。用于“上线新站”“迁站导入”“本地快照上传生产”或 /nova-site-migrate；日常代码更新部署用 nova-site-deploy，纯接入部署脚本用 nova-sync-webdeploy，日常排障用 nova-ops-debug。
+name: nova-site-import
+description: 将本地已采集/生成的 Laravel 内容站数据库与图片快照一键导入上线到 webdeploy 托管的生产站点（site:maintenance + site:upload + site:debug）。用于“上线新站”“迁站导入”“本地快照上传生产”或 /nova-site-import；日常代码更新用 nova-site-update，接入部署脚本用 nova-site-sync，日常排障用 nova-site-debug。
 ---
 
 # Nova 站点迁站上线闭环
@@ -10,9 +10,9 @@ description: 将本地已采集/生成的 Laravel 内容站数据库与图片快
 本 skill 把“**建好空站 → 开维护模式免删 DNS → 打包快照 → 中转上传 → 原子导入封存 → 回环实测 → 验收放开**”收敛成一条零漏步的标准上线流水线，适用于 `touchline`、`homeguide`、`evnews`、`financewire` 等所有由 `webdeploy`（`https://h5devops.top`）托管的 Laravel 内容站。
 
 **边界原则**：
-- 新站部署脚本登记与更新走 `nova-sync-webdeploy`；
-- 已有站日常代码更新部署走 `nova-site-deploy`；
-- 线上日常排障走 `nova-ops-debug`；
+- 新站部署脚本登记与更新走 `nova-site-sync`；
+- 已有站日常代码更新部署走 `nova-site-update`；
+- 线上日常排障走 `nova-site-debug`；
 - 本 skill 负责**本地已有内容与图库的首次迁站上线**；
 - **安全红线**：绝不泄露 `.env`、数据库密码、`SSH` 密码、`bt_panel_key` 或 `API Token`；覆盖非空库前必须停下确认。
 
@@ -24,19 +24,14 @@ description: 将本地已采集/生成的 Laravel 内容站数据库与图片快
    - 检查目标业务站（默认 `~/project/<slug>`）`git status -s`、`git log -1 --oneline` 与 `origin/master` 同步；
    - 全库确认无历史硬编码域名残留（如 `CanonicalUrl`、`User-Agent`、`.env.example` 应读 `config('app.url')`）。
 2. **确认 `webdeploy` 已建站且自动确保维护模式已开启（免删 DNS）**：
-   - 经 `ops:debug --domain=<域名>` 查站点状态为 `running`、服务器活跃、目标目录 `/www/wwwroot/<域名>` 已部署最新提交；
-   - **自动检测并在未开启时开启维护模式**：在 `webdeploy` 查 `websites.maintenance_enabled`（勿只手跑目标机 `artisan down`，以免平台【概览】状态与预览链接脱节）：
+   - 经 `site:debug --domain=<域名>` 查站点状态为 `running`、服务器活跃、目标目录 `/www/wwwroot/<域名>` 已部署最新提交；
+   - **自动检测并在未开启时开启维护模式**：在 `webdeploy` 以 `www` 用户执行 `site:maintenance`（勿只手跑目标机 `artisan down`，以免平台【概览】状态与预览链接脱节）：
      ```bash
-     cd /www/wwwroot/h5devops.top && php artisan tinker --execute='
-     $w = App\Models\Website::where("domain", "<域名>")->where("status", "!=", "deleted")->firstOrFail();
-     if (! $w->maintenance_enabled) {
-         $secret = app(App\Services\WebsiteMaintenance::class)->enable($w);
-         echo json_encode(["action" => "enabled", "preview_url" => "https://{$w->domain}/{$secret}"]);
-     } else {
-         echo json_encode(["action" => "already_enabled", "preview_url" => $w->maintenance_secret ? "https://{$w->domain}/{$w->maintenance_secret}" : null]);
-     }'
+     # 先查状态；若未开启则 enable（均须以 www 用户执行）
+     su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan site:maintenance status --domain=<域名> --json'
+     su -s /bin/sh www -c 'cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan site:maintenance enable --domain=<域名> --json'
      ```
-     - 若返回 `enabled` 或 `already_enabled`，记下 `preview_url` 在最终回复中交给用户验收；**全程保持维护模式**，绝不擅自执行 `up` 或删改 DNS。
+     - 若返回已开启，记下 JSON 中的 `preview_url` 在最终回复中交给用户验收；**全程保持维护模式**，绝不擅自执行 `disable` / `up` 或删改 DNS。
 
 ---
 
@@ -77,7 +72,7 @@ tar --no-same-owner -xzf docs/site-snapshot.tar.gz -C "$VERIFY"
    - 上传至 `webdeploy:/tmp/<domain>-snapshot.tar.gz`。
 2. **`webdeploy` → 目标业务机**（自动 SFTP 原子写入 + 远端 SHA256 校验，成功后自动删掉 `webdeploy` 中转包）：
    ```bash
-   cd /www/wwwroot/h5devops.top && php artisan ops:upload \
+   cd /www/wwwroot/h5devops.top && /www/server/php/82/bin/php artisan site:upload \
      --domain=<域名> \
      --from=/tmp/<domain>-snapshot.tar.gz \
      --to=/tmp/<domain>-snapshot.tar.gz \
@@ -89,7 +84,7 @@ tar --no-same-owner -xzf docs/site-snapshot.tar.gz -C "$VERIFY"
 
 ## 四、远程原子导入、库存封存与缓存刷新
 
-经 `ops:debug --domain=<域名> --cmd-b64=...` 在目标机单次脚本完成：
+经 `site:debug --domain=<域名> --cmd-b64=...` 在目标机单次脚本完成：
 
 1. **安全护栏**：确认目标库 `articles`（或主内容表）当前记录数为 `0`；非 `0` 立即中止并汇报。
 2. **暂停定时任务**：临时移走 `/etc/cron.d/<slug>-${DOMAIN//./_}`（用 `trap` 保证异常自动恢复）。
