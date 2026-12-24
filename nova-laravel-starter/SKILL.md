@@ -259,6 +259,7 @@ composer create-project inova/nova-laravel-starter <project-name>
   - 工具站必须为每个工具页面提供足量的使用指南、算法/原理解析及 FAQ 说明文案。
 - 不虚构公司、地址、人员、资质、实测、专家评审、发布日期、更新时间、广告、分析或 Cookie 使用情况。
 - 内容 Seeder 尽量幂等，保留运营人员修改和真实发布时间；不得在重复 seed 时无条件覆盖生产内容。
+- **免版权本地配图统一走共享内核**：凡接入图库配图的内容站，禁止拉取或热链源站版权图片，统一经 `inova/nova-rewrite` 的 `StockImageClient` + `StockImageProcessor` + `StockImageMatcher`（`>= 1.5.0`）按文章主题实时搜图并转存本地 3 档 WebP，确保同站封面与正文全局零重复、正文图宁缺毋滥、且入库与巡检幂等（细则见 `nova-content-rewrite`）。
 - SEO、法务、广告和内容是联动系统，相关变更不能只改一张 Blade 后结束。
 
 ### 8.3 404 与错误页
@@ -323,6 +324,7 @@ rg '[A-Za-z0-9]@(if|endif|else|elseif|foreach|endforeach|empty|endempty)' resour
 - 广告合规：head/body 对应、页面隔离、无广告时无空 DOM、非内容页（认证/404/后台/空结果）绝无广告 DOM、`public/ads.txt` 存在且可访问。
 - SEO：canonical、robots（放行 Mediapartners）、Sitemap 和三层 schema。
 - 安全：富文本清洗、文件上传、授权和外部 HTTP fake。
+- 配图（内容站）：复用 `StockImageMatcher` 的跨垂类防误报单测、同站封面/正文零重复断言、以及入库后二次巡检 `0` 误删幂等测试。
 - 多主题项目：遍历全部主题；单主题项目只验证当前前台。
 
 ### 10.2 验证命令
