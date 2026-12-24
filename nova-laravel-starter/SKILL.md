@@ -230,6 +230,7 @@ composer create-project inova/nova-laravel-starter <project-name>
   5. 表单提交成功/感谢页；
   6. 纯法务页（Privacy, Terms 等纯合规页不挂正文广告）。
 - **`ads.txt` 规范**：限定保存到 `public/ads.txt` 文件中，确保站点根路径可直接访问。
+- **广告加载提速（条件预连 + 脚本预加载）**：有广告脚本的页面由公共中间件/基座按页条件注入最多 2 个白名单广告域 `preconnect`（入口域 + 必经二级隐藏域，如 GPT→`pagead2.googlesyndication.com`、AdSense→`googleads.g.doubleclick.net`），并为入口总脚本（`gpt.js` / `adsbygoogle.js`）输出严格镜像 `crossorigin` 的 `preload as=script` 与 HTTP `Link`（Cloudflare 103 Early Hints）；未挂广告或禁广告页零输出。
 - 新增广告位时测试 head/body sentinel、页面类型隔离、无广告 DOM 和关键 DOM 顺序。
 
 ## 八、SEO、法务与可信内容
@@ -297,6 +298,10 @@ rg '[A-Za-z0-9]@(if|endif|else|elseif|foreach|endforeach|empty|endempty)' resour
 
 - 沿用当前 Vite/Mix 和 Tailwind 主版本，不擅自升级。
 - CSS/JS 放入既有构建入口，不在 Blade 中塞大段样式或脚本。
+- **零外部字体**：禁止加载 Google Fonts 等外部字体及 `fonts.googleapis.com` / `fonts.gstatic.com` 预连，统一使用差异化系统字体栈，把首屏带宽与主线程留给内容与广告。
+- **零前台 CSS 动效与耗时滤镜**：前台样式禁止 `@keyframes`、`animation`、`transition`、`filter`、`backdrop-filter` 与持续循环动画（悬停/焦点直接切状态），减少低端机重绘与渠道审核风险。
+- **图片像素上限与防 CLS**：封面与正文 WebP 遵循三档像素上限（推荐 `800 / 560 / 320`）并输出真实 `srcset`/`sizes`；正文内嵌图渲染层自动降档 `-md` 并补 `srcset`；详情首图输出真实像素 `width`/`height`（避免 3:2 实图按 16:9 硬编码占位触发 CLS）。
+- **静态主题 CSS 精简**：非构建管道直出的主题 CSS 剥离注释与冗余空白，降低渲染阻塞体积并防止泄露内部注释。
 - Twemoji 项目必须保留 `img.emoji { height: 1em; width: 1em; }` 等尺寸约束。
 - 内联 SVG 的 `<defs id>` 在同页多实例时必须唯一。
 - 多层 `background-image` 使用伪元素分层，避免多个 class 相互覆盖整个属性。

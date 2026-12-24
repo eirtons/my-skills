@@ -153,14 +153,19 @@ grep -rniE 'og:(title|description|image|url|type)|twitter:card|name="viewport"' 
 
 审核不卡性能，但 LCP/CLS/INP 影响后续排名与收益，提审阶段顺手查：
 
-- [ ] 图片有 `width`/`height` 或 `aspect-ratio`（防 CLS 布局抖动）
+- [ ] 图片有真实比例 `width`/`height` 或 `aspect-ratio`（防 3:2 实图按 16:9 占位触发 CLS）且像素尺寸不超标（封面/正文遵循 `800 / 560 / 320` 三档 `srcset`，正文图降档 `-md`）
 - [ ] 首屏外图片 `loading="lazy"`
 - [ ] 所有内容图片有 `alt`（无障碍 + 图片 SEO）
-- [ ] 无明显阻塞渲染的大型同步脚本（广告代码异步加载）
+- [ ] 零外部字体加载（无 Google Fonts 外链/预连，改用系统字体栈）
+- [ ] 前台零 CSS 动画/循环动效/耗时滤镜（无 `@keyframes`/`animation`/`transition`/`filter`/`backdrop-filter`）
+- [ ] 无明显阻塞渲染的大型同步脚本；已挂广告页按页条件输出广告域 `preconnect`（含必经二级域，≤ 2 个）与入口脚本 `preload`
+- [ ] 买量追踪参数（`fbclid`、`gclid`、`ttclid`、`utm_*`）经 CDN 规则剥离命中边缘缓存，不穿透回源
 
 ```bash
-# 抽查图片是否缺 alt / lazy
+# 抽查图片、外部字体与动效
 grep -rnoE '<img[^>]*>' resources/views/themes/*/ | grep -viE 'alt=' | head
+grep -rnE 'fonts\.(googleapis|gstatic)\.com' resources/views/ | head
+grep -rnE '@keyframes|transition\s*:|backdrop-filter|(?<![a-z-])filter\s*:' public/ resources/css/ | head
 ```
 
 > 提升自然流量是长期收益，**提审阶段优先保证"能被正确索引、无重复、无误 noindex"**；4.2–4.5 多为警告级（⚠️），缺失影响排名而非直接拒审，按此定级。
