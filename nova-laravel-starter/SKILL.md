@@ -159,6 +159,7 @@ composer create-project inova/nova-laravel-starter <project-name>
 - 一个 migration 只处理一个明确 concern，避免把大量数据修复和结构变更混在一起。
 - `down()` 默认可逆；若操作有意不可逆，明确记录并通过前向修复处理。
 - 配置、语言文件或常量承载可变规则和固定枚举，不在 Controller、Blade 多处硬编码。
+- **文章与采编任务状态统一走 `inova/nova-rewrite` 枚举**：凡新建含文章表的项目（含工具站/目录站新增文章区），`articles.status` 统一使用 `Inova\NovaRewrite\Enums\ArticleStatus` 3 态（`draft` / `published` / `archived`，`string('status', 20)->default('draft')`），发布时间统一列名为 `published_at`（前台可见判定 `status = published` 且 `published_at IS NOT NULL && published_at <= now()`）；上游采编/改写任务表统一使用 `Inova\NovaRewrite\Enums\WorkStatus` 8 态（`pending` / `queued` / `done` / `rejected` / `failed` / `skipped` / `duplicate` / `expired`，常青站可用 `WorkStatus::options()` 过滤子集）。门禁拒稿与过程态严禁写入 `articles.status`，301/410 下线统一交由 `inova/nova-admin` 的 `url_rules` 管理（文章置 `archived`），不再自造 `gone`/`merged`/`withdrawn`/`held`/`discarded`；Filament 后台表单、筛选与徽章直接传 Enum 类。
 
 #### 测试与代码风格
 
