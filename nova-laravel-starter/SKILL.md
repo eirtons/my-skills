@@ -178,6 +178,7 @@ composer create-project inova/nova-laravel-starter <project-name>
 - 业务资源放入项目已有 `app/Filament` 结构；通用后台能力留在 NovaAdmin。
 - 修改后台时验证 `/admin` 鉴权、Panel 权限、表单规则、导航组、运营文案和管理员 Seeder。
 - 后台标签默认中文，前台访客内容默认英文；共享组件必须先确认服务对象。
+- **实体列表首列必显可搜 ID 与防撑宽**：凡有自增主键的实体列表（文章、采编任务、信源、游戏、工具等，单例配置表除外），首列必须配置 `TextColumn::make('id')->label('ID')->sortable()->searchable()` 并默认 `defaultSort('id', 'desc')`；长标题设合理 `limit()`，行操作外露不超过 2 个常用动作（低频动作收进 `ActionGroup` 更多菜单），避免撑出横向滚动条；文章列表操作按钮文案统一与 `ArticleStatus` 对齐（「发布」「下线」）。
 
 ## 六、前台信息架构
 
