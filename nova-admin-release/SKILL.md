@@ -28,5 +28,5 @@ description: 发布 inova/nova-admin 或 inova/nova-rewrite 新版本并同步�
 
 1. 先 fetch 并检查宿主发布分支、上游、工作区及暂存区。干净且仅落后可 `merge --ff-only` 后重新读取清单。有本地修改、分叉、无确定推送目标或夹带其他待推提交时，列为待处理，继续其他仓库。宿主已经锁定更高版本时保留并单列，避免旧发布重跑造成降级。
 2. 使用宿主自己的 PHP 和 Composer 入口（含 Sail）。按项目约定更新 `require` 或 `require-dev` 中的最低版本，保留原约束风格。对常见的 `^X.Y.Z` 可先 `composer require '<package>:^X.Y.Z' --no-update`（在 `require-dev` 时加 `--dev`），随后 `composer update '<package>:X.Y.Z'` 精确锁定确认的版本。替换示例中的包名与版本号。只更新所需包；约束冲突则报告依赖链，不做全量升级。跨 major 时先核对破坏性变更和宿主适配需求，确认兼容后再推。
-3. 执行 `composer validate` 及仓库要求的验证。核对 `composer.lock` 的包版本、来源和 Git 引用与发布一致，审查 Composer scripts 产生的所有改动。只提交属于本次升级的文件，向宿主已核对的上游推送并读回提交 SHA。任何验证失败只记录该宿主原因和保留的本地改动，其余独立宿主继续。
+3. 执行 `composer validate`、升级 `inova/nova-admin` 后的 `php artisan nova-admin:doctor --strict`（含 `inova/nova-rewrite` 同步跑 `php artisan content:doctor --strict`，排查配置漂移与宿主重复代码清理）及仓库要求的全量验证。核对 `composer.lock` 的包版本、来源和 Git 引用与发布一致，审查 Composer scripts 产生的所有改动。只提交属于本次升级的文件，向宿主已核对的上游推送并读回提交 SHA。任何验证失败只记录该宿主原因和保留的本地改动，其余独立宿主继续。
 4. 重跑先看远端是否已包含合规的约束、目标锁版本及引用；已满足即跳过。若上次仅推送失败，核对本地待推提交确实只有已验证的升级，再单独补推。最后报告核心包名、tag/SHA、已推送或已同步的宿主、联调/扩展包宿主、扫描遗漏及失败原因。保留原 tag，可用「`<package>` 同步宿主到 vX.Y.Z」补跑。

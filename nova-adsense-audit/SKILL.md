@@ -106,7 +106,7 @@ grep -rniE "privacy|terms|about|contact" resources/views/themes/*/
 ### 4.1 可索引性（提审硬底线）
 
 - [ ] `robots.txt` 存在且未全站 `Disallow: /`
-- [ ] `sitemap.xml` 存在并列出主要内容页
+- [ ] `sitemap.xml` 存在并列出主要内容页，已自动排除 `url_rules` 中的 301/410 路径，且重建时单点清理 CDN `/sitemap.xml` 边缘缓存
 - [ ] 提审前**未**对全站挂 noindex（搜索结果页等局部 noindex 正常）
 - [ ] canonical 指向自身规范 URL，无跨域错指
 - [ ] 每页 title/description 唯一，非模板填充重复
@@ -147,6 +147,8 @@ grep -rniE 'og:(title|description|image|url|type)|twitter:card|name="viewport"' 
 - [ ] URL 语义化（含关键词、无冗长 query 参数堆叠）
 - [ ] 详情页之间有内链 / 相关推荐，无孤立页（仅 sitemap 可达不算）
 - [ ] 面包屑导航存在且层级正确
+- [ ] 尾斜杠策略与 `url_governance.trailing_slash` 一致，301 单跳直达、无两跳重定向链
+- [ ] `php artisan nova-admin:doctor --strict` 通过（含文章模型站同时通过 `content:doctor --strict`）
 - [ ] 多语言站点用 `hreflang` 标注各语言版本（单语言可跳过）
 
 ### 4.5 性能 / Core Web Vitals（Google 排名信号）
@@ -209,10 +211,12 @@ ls public/ads.txt 2>/dev/null && cat public/ads.txt
 
 ## 六、后台与基础设施（nova-admin 基座）
 
-后台用 `nbutl/nova-admin`，广告代码后台加载。审核相关基础项：
+后台用 `inova/nova-admin`，广告代码后台加载。审核相关基础项：
 
 - [ ] 广告代码由后台配置项注入（global_head / banner slots），非硬编码
 - [ ] 后台仅激活一个主题（主题互斥，见 [[nova-laravel-themes]]）
+- [ ] 有业务内容表已注册 `UrlGovernance` 适配器（含 `retire`/`restore`）并挂 `RecordsGoneOnDelete`（无本地内容表已显式设 `expect_content_adapters => false`）
+- [ ] 410 下线页禁投广告（`ad_disabled_views` 保留 `'errors::410'` 与 `'nova-admin::errors.410'`）
 
 ### 日志规范（按天 + 时区）
 - [ ] `config/logging.php` 默认 channel 为 `daily`（按天存储）

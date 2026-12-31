@@ -179,6 +179,11 @@ composer create-project inova/nova-laravel-starter <project-name>
 - 修改后台时验证 `/admin` 鉴权、Panel 权限、表单规则、导航组、运营文案和管理员 Seeder。
 - 后台标签默认中文，前台访客内容默认英文；共享组件必须先确认服务对象。
 - **实体列表首列必显可搜 ID 与防撑宽**：凡有自增主键的实体列表（文章、采编任务、信源、游戏、工具等，单例配置表除外），首列必须配置 `TextColumn::make('id')->label('ID')->sortable()->searchable()` 并默认 `defaultSort('id', 'desc')`；长标题设合理 `limit()`，行操作外露不超过 2 个常用动作（低频动作收进 `ActionGroup` 更多菜单），避免撑出横向滚动条；文章列表操作按钮文案统一与 `ArticleStatus` 对齐（「发布」「下线」）。
+- **URL 治理与 Sitemap 单轨红线**：
+  - 301/410 统一走 `inova/nova-admin` 单表 `url_rules`（`UrlGovernance`），严禁自建私有重定向表或下线状态表；文章模型经 `inova/nova-rewrite` 的 `HasArticleStatus` 收敛标准 3 态。
+  - 单文件站一律用包内 `SitemapService`（`Sitemap::register()` + `nova-admin:build-sitemap`），仅多子文件分片静态站置 `sitemap.enabled = false` 并注册 `SiteOpsPage::rebuildSitemapUsing(..., managesEdgeCache: true)` 与 `UrlGovernance::isGoverned()`。
+  - 有业务内容表必在 `AppServiceProvider::boot()` 注册 `UrlGovernance::registerEloquent()`（含 `retire`、`restore` 及有渲染缓存时的 `afterLinkRewrite`）并给公开模型挂 `RecordsGoneOnDelete`；无本地内容表显式设 `url_governance.expect_content_adapters => false`。
+  - 全站尾斜杠策略与 `url_governance.trailing_slash` 严格一致防 301 两跳；覆写 `ad_disabled_views` 必保留 `'errors::410'` 与 `'nova-admin::errors.410'`。
 
 ## 六、前台信息架构
 
@@ -340,6 +345,8 @@ rg '[A-Za-z0-9]@(if|endif|else|elseif|foreach|endforeach|empty|endempty)' resour
 
 ```bash
 php artisan test
+php artisan nova-admin:doctor --strict
+php artisan content:doctor --strict   # 含文章模型项目
 ./vendor/bin/pint
 npm run build
 ```
